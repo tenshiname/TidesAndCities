@@ -19,7 +19,7 @@ namespace Tides.Naval
             fieldFire.Clear();siegeDetail.Clear();
             foreach(var e in current)if(e.Error==null){
                 var army=e.Army;army.Begin(FieldDoctrine.Age(e.R.Tech));
-                foreach(var a in e.K.getUnits())if(Soldier(a,e.K)){
+                foreach(var a in e.Troops)if(Soldier(a,e.K)){
                     army.Total++;army.Counts[(int)FieldDoctrine.Branch(a.getID(),army.Age)]++;
                 }
             }
@@ -64,7 +64,7 @@ namespace Tides.Naval
             IndexShoreUnits();
             foreach(var e in current)if(e.Error==null&&e.War){
                 var report=e.Army;int age=report.Age,issued=0;
-                foreach(var a in e.K.getUnits()){
+                foreach(var a in e.Troops){
                     if(!Soldier(a,e.K)||dispatched.Contains(a.getID())||siegeDetail.Contains(a)||Assigned(e,a)||!Land(a.current_tile))continue;
                     long id=a.getID();Arm role=FieldDoctrine.Branch(id,age);
                     bool fire=role==Arm.Missile&&(clock+id)%FieldDoctrine.Cycle(age)==0;

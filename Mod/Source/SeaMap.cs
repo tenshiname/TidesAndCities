@@ -37,7 +37,7 @@ namespace Tides.Naval
             troopFire=wallFire=portFire=denials=soundsSent=0;
             actions.Clear();actionRows.Clear();actionPage=0;showLedger=false;legendPage=0;drop=null;
             if(dropSurface!=null)dropSurface.gameObject.SetActive(false);
-            if(alert!=null)alert.gameObject.SetActive(false);
+            if(alert!=null)alert.gameObject.SetActive(false);if(battleAshore!=null)battleAshore.gameObject.SetActive(false);
             if(chartSprite!=null)Destroy(chartSprite);if(chart!=null)Destroy(chart);
             chartSprite=null;chart=null;chartPixels=null;overlayShips.Hide();
         }
@@ -84,19 +84,21 @@ namespace Tides.Naval
                 else{zones[q.Key]=first;int total;held.TryGetValue(first,out total);held[first]=total+1;}
             }
             if(!seaLayer)return;
+            int stride=w>=1024?4:w>=640?2:1;
+            int texW=(w+stride-1)/stride,texH=(h+stride-1)/stride;
             if(chart==null)
             {
-                chart=new Texture2D(w,h,TextureFormat.RGBA32,false){filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
-                chartSprite=Sprite.Create(chart,new Rect(0,0,w,h),Vector2.zero,1,0,SpriteMeshType.FullRect);
-                chartPixels=new Color32[w*h];
+                chart=new Texture2D(texW,texH,TextureFormat.RGBA32,false){filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
+                chartSprite=Sprite.Create(chart,new Rect(0,0,texW,texH),Vector2.zero,1f/stride,0,SpriteMeshType.FullRect);
+                chartPixels=new Color32[texW*texH];
             }
-            for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+            for(int y=0;y<h;y+=stride)for(int x=0;x<w;x+=stride)
             {
-                int pixel=y*w+x;var tile=Tile(x,y);
+                int pixel=(y/stride)*texW+x/stride;var tile=Tile(x+stride/2,y+stride/2);
                 if(tile==null||!tile.Type.ocean){chartPixels[pixel]=default(Color32);continue;}
                 long id;
                 if(!zones.TryGetValue(Site.Key(x/Sector,y/Sector),out id))
-                {openSea++;chartPixels[pixel]=new Color32(12,40,70,68);continue;}
+                {openSea+=stride*stride;chartPixels[pixel]=new Color32(12,40,70,68);continue;}
                 Color color=id==-2?((x+y)%5<2?Color.red:Gold):Ensign(id);
                 color.a=id==-2?.62f:.4f;chartPixels[pixel]=color;
             }
@@ -151,7 +153,7 @@ namespace Tides.Naval
             if(Chip(1010,588,76,42,"▶",Slate,Paper))legendPage=(legendPage+1)%count;
         }
         void ToggleSea(){ApplyLayer(seaLayer?AtlasMode.Off:AtlasMode.Sea);}
-        bool landNotice;
+        Button battleAshore;Text ashoreText;int lastAshore=-1;
         int watchTick=-1;
         void Alert()
         {
@@ -163,12 +165,27 @@ namespace Tides.Naval
                 alert=t.gameObject.AddComponent<Button>();Style(alert,img);
                 alertText=Child(t,"Action").gameObject.AddComponent<Text>();alertText.rectTransform.sizeDelta=t.sizeDelta;
                 alertText.raycastTarget=false;alertText.font=uiFont;alertText.fontSize=20;alertText.alignment=TextAnchor.MiddleCenter;
-                alert.onClick.AddListener(()=>{if(layer!=AtlasMode.Off&&layer!=AtlasMode.Sea)OpenArchive(30);else if(actions.Active.Count>0)WatchBattle();else if(landNotice){filter=1;linePage=0;OpenArchive(28);}else OpenArchive(11);});
+                alert.onClick.AddListener(()=>{if(layer!=AtlasMode.Off&&layer!=AtlasMode.Sea)OpenArchive(30);else if(actions.Active.Count>0)WatchBattle();else OpenArchive(11);});
             }
             VisitUpdate();
-            landNotice=false;
-            if(!seaLayer&&actions.Active.Count==0)foreach(var f in diary.Active)if(f.Announced){landNotice=true;break;}
-            bool active=!planting&&!onTrip&&!ScrollWindow.isWindowActive()&&drop==null&&(actions.Active.Count>0||seaLayer||landNotice||layer!=AtlasMode.Off);
+            bool free=!planting&&!onTrip&&!ScrollWindow.isWindowActive()&&drop==null;
+            bool active=free&&(actions.Active.Count>0||seaLayer||layer!=AtlasMode.Off);
+            int battles=0;
+            if(free)foreach(var f in diary.Active)if(f.Announced)battles++;
+            if(battleAshore==null){
+                var r=Child(bottom,"TidesLand");r.sizeDelta=new Vector2(305,62);r.localScale=Vector3.one*.5f;
+                var img=r.gameObject.AddComponent<Image>();img.type=Image.Type.Sliced;img.sprite=raised;img.color=new Color(.37f,.29f,.16f);
+                battleAshore=r.gameObject.AddComponent<Button>();Style(battleAshore,img);
+                ashoreText=Child(r,"Land").gameObject.AddComponent<Text>();ashoreText.rectTransform.sizeDelta=r.sizeDelta;
+                ashoreText.raycastTarget=false;ashoreText.font=uiFont;ashoreText.fontSize=20;ashoreText.alignment=TextAnchor.MiddleCenter;
+                battleAshore.onClick.AddListener(()=>{filter=4;linePage=0;OpenArchive(28);});
+                lastAshore=-1;
+            }
+            if(battleAshore.gameObject.activeSelf!=(battles>0))battleAshore.gameObject.SetActive(battles>0);
+            if(battles>0){
+                ((RectTransform)battleAshore.transform).anchoredPosition=new Vector2(bottom.rect.width/2-86,active?172:137);
+                if(lastAshore!=battles){lastAshore=battles;ashoreText.text="陆战 "+battles+" 处 · 选择观战";}
+            }
             if(alert.gameObject.activeSelf!=active)alert.gameObject.SetActive(active);
             if(!active)return;
             (alert.transform as RectTransform).anchoredPosition=new Vector2(bottom.rect.width/2-86,137);
@@ -180,7 +197,7 @@ namespace Tides.Naval
                 watchTick=clock;
                 var t=World.world.getMouseTilePos();
                 long id;
-                string label=actions.Active.Count>0?"海战 "+actions.Active.Count+" 处 · 选择观战":landNotice?"陆上交战 · 选择观战":"海区图例";
+                string label=actions.Active.Count>0?"海战 "+actions.Active.Count+" 处 · 选择观战":"海区图例";
                 if(seaLayer&&t!=null&&t.Type.ocean)label=(!zones.TryGetValue(Site.Key(t.x/8,t.y/8),out id)?"公海":id<0?"争夺中":states.ContainsKey(id)?states[id].Name:"公海")+(actions.Active.Count>0?" · 选择海战":" · 海图");
                 alertText.text=label;
             }

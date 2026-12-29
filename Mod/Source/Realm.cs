@@ -96,7 +96,7 @@ namespace Tides.Naval
                 foreach(int j in Knowledge.Prerequisites[i])if(!Knowledge.Has(r.Tech,j))throw new FormatException("Missing prerequisite");
             if(r.Research>=0&&!Knowledge.CanStart(r.Tech,r.Research))throw new FormatException("Research");
             var council=r.Council;
-            if(council==null||council.Column==null||council.Column.Count>72||council.Diary==null||council.Diary.Count>5||
+            if(council==null||council.Column==null||council.Column.Count>288||council.Diary==null||council.Diary.Count>5||
                 (uint)council.Aim>(uint)WarAim.Regroup||council.Next>r.Tick+5)r.Council=new Strategy();
             if(r.Fiscal==null||!r.Fiscal.Valid(r.Tick))throw new FormatException("Treasury");
             r.ReadStudies();

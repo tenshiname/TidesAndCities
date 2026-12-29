@@ -14,6 +14,7 @@ namespace Tides.Naval
             public Anchorage(long owner,int sea,int x,int y,long id=0){Id=id;Nation=owner;Sea=sea;X=x;Y=y;}
         }
         // Strategic reports give a coarse search area, never a fire-control lock.
+        public Func<long,Anchorage,bool> WithinReach;
         public bool LocalStores;
         public Func<long,int,int,bool> SectorContact;
         public readonly List<Anchorage> Ports=new List<Anchorage>();
@@ -60,7 +61,7 @@ namespace Tides.Naval
                                hostile(a.Nation,b.Nation))g.Observe(b);
                     }
                 }
-                g.Issue(memory,Ports,hostile,tick);
+                g.Issue(memory,Ports,hostile,tick,WithinReach);
                 g.Campaign(this,ships,memory,hostile);
             }
             previous=next;
@@ -151,7 +152,7 @@ namespace Tides.Naval
             return best;
         }
         static int Rank(Contact a){return Power(a)*1000+a.Plan.Hp+a.Life;}
-        public void Issue(Division old,List<BattleCommand.Anchorage> ports,Func<long,long,bool> hostile,int tick)
+        public void Issue(Division old,List<BattleCommand.Anchorage> ports,Func<long,long,bool> hostile,int tick,Func<long,BattleCommand.Anchorage,bool> within=null)
         {
             Members.Sort((a,b)=>a.Ship.Id.CompareTo(b.Ship.Id));
             int bestRank=-1;
@@ -181,7 +182,7 @@ namespace Tides.Naval
                 int closest=int.MaxValue;
                 foreach(var p in ports)
                 {
-                    if(p.Sea!=Sea||p.Nation==Nation||!hostile(Nation,p.Nation))continue;
+                    if(p.Sea!=Sea||p.Nation==Nation||!hostile(Nation,p.Nation)||within!=null&&!within(Nation,p))continue;
                     int x=p.X-leader.X,y=p.Y-leader.Y;
                     int d=x*x+y*y;
                     if(old!=null&&!old.Tracking&&old.GoalX==p.X&&old.GoalY==p.Y)d=d*3/4;

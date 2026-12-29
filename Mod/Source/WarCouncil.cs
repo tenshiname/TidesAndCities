@@ -49,7 +49,7 @@ namespace Tides.Naval
         readonly List<Actor> levy=new List<Actor>();
         void CollectLevy(Entry e){
             levy.Clear();
-            foreach(var a in e.K.getUnits()){
+            foreach(var a in e.Troops){
                 if(!Soldier(a,e.K)||!Land(a.current_tile)||TaxiManager.getRequestForActor(a)!=null)continue;
                 long id=a.getID();
                 if(e.R.Expedition!=null&&e.R.Expedition.Soldiers.Contains(id))continue;
@@ -64,14 +64,12 @@ namespace Tides.Naval
             var op=r.Expedition;
             bool urgent=p.Threat>=48||p.Aim==WarAim.Relief&&p.Threat>=20;
             if(urgent){
-                if(op!=null&&op.Stage==BeachStage.Muster){
-                    op.Change(BeachStage.Return,tick);
-                    Bulletin(e,op,"本土告急 · 取消出航");
-                }
+                bool lift=Recall(e,danger,op);
                 p.Set(WarAim.Relief,danger.id,-1,danger.id,tick);
-                p.Reason="敌军压境，优先驰援本土";return;
+                p.Reason=lift?"本土告急 · 海外军团回援":"敌军压境，优先驰援本土";return;
             }
             p.Guard=danger?.id??-1;
+            if(op!=null&&op.Pickup){p.Set(WarAim.Standby,-1,-1,-1,tick);p.Reason="等待回援舰";return;}
             if(op!=null&&op.Stage!=BeachStage.Return){
                 p.Set(WarAim.Beachhead,Point(op.Shore)?.zone_city?.id??-1,op.Enemy,op.Target,tick);
                 p.Reason="舰队护航，登陆队夺取滩头";return;
@@ -171,8 +169,9 @@ namespace Tides.Naval
         WorldTile Approach(Entry foe,City town,WorldTile from,out WorldTile beyond){
             beyond=null;
             var center=town.getTile();
-            var wall=foe.R.Forts.Find(f=>f.City==town.id&&f.Layer==DefenceLine.Curtain&&f.CountBuilt()>0)
-                ??foe.R.Forts.Find(f=>f.City==town.id&&f.Primary);
+            Fort wall=null;
+            foreach(var ring in foe.R.Forts)if(ring.City==town.id&&ring.Primary&&ring.Route!=null&&ring.Cells!=null&&ring.CountBuilt()>0
+                    &&!InsideRing(ring,from)&&(wall==null||ring.Radius>wall.Radius))wall=ring;
             if(wall?.Doors==null||wall.Route==null||wall.Cells==null||wall.Terrain==null)return center;
             var gap=BreachExit(wall,from,int.MaxValue);
             WorldTile best=null;int cost=int.MaxValue;
@@ -210,11 +209,23 @@ namespace Tides.Naval
                 p.Sent=p.Ready=p.Reserve=0;
                 if(p.Aim==WarAim.Standby){p.Reserve=levy.Count;continue;}
                 bool march=p.Aim==WarAim.March,naval=p.Aim==WarAim.Beachhead;
-                WorldTile goal=home,beyond=null;
+                WorldTile goal=home,beyond=null,secondGate=null;
                 if(march){
                     if(!states.TryGetValue(p.Enemy,out var foe)||home==null)continue;
                     var city=CouncilCity(foe,p.Target);if(city?.getTile()==null)continue;
                     goal=Approach(foe,city,home,out beyond);
+                    if(levy.Count>=32&&beyond!=null&&Occupied(goal)){
+                        int gap=int.MaxValue;
+                        foreach(var f in foe.R.Forts)if(f.City==city.id&&f.Primary&&f.Route!=null&&f.Doors!=null)
+                        foreach(int index in f.Doors){
+                            if(index<0||index>=f.Route.Length)continue;
+                            var gate=Point(f.Route[index]);
+                            if(gate==null||!gate.isSameIsland(home)||D(goal,gate)<49)continue;
+                            int score=D(home,gate)+(Occupied(gate)?300:0);
+                            if(score>=gap)continue;
+                            gap=score;secondGate=gate;
+                        }
+                    }
                 }
                 if(home==null)continue;
                 levy.RemoveAll(a=>!a.current_tile.isSameIsland(home)&&(guard==null||!a.current_tile.isSameIsland(guard)));
@@ -235,25 +246,43 @@ namespace Tides.Naval
                 p.Reserve=levy.Count-alive;
                 if(march){
                     bool moving=p.Advancing;
+                    // Keep the casualty check before reinforcement so a rout is still possible.
                     p.Advance(r.Tick,alive,near,closest);
+                    if(p.Aim==WarAim.March&&p.Advancing&&alive>=3){
+                        var available=new HashSet<long>();
+                        foreach(var u in levy)if(u.current_tile.isSameIsland(home))available.Add(u.getID());
+                        int quota=Strategy.Force(available.Count,false,guard!=null);
+                        if(quota>alive){
+                            p.Column.RemoveAll(id=>!available.Contains(id));
+                            int add=Math.Min(quota-alive,Math.Max(3,quota/6));
+                            foreach(var u in levy){
+                                if(add<=0||p.Column.Count>=288)break;
+                                long id=u.getID();if(!available.Contains(id)||p.Column.Contains(id))continue;
+                                p.Column.Add(id);add--;p.Reserve--;
+                            }
+                        }
+                    }
                     if(p.Aim==WarAim.Regroup){
                         p.Reason="伤亡过重或推进停滞";Signal(e,p.Reason+" · 撤回");goal=home;
                     }else if(!moving&&p.Advancing)Signal(e,"集结结束 · "+alive+" 人向目标推进");
                 }
                 var dest=p.Advancing?goal:home;
                 if(p.Aim==WarAim.Regroup&&p.Column.Count==0)p.Reserve=levy.Count;
-                int rear=0;
-                foreach(var a in levy){
-                    bool main=p.Column.Contains(a.getID());
+                int rear=0,orders=Math.Min(82,24+p.Column.Count/4);
+                var activeColumn=new HashSet<long>(p.Column);
+                for(int row=0;row<levy.Count;row++){
+                    var a=levy[(row+(int)((long)(r.Tick/5)*23%levy.Count))%levy.Count];
+                    bool main=activeColumn.Contains(a.getID());
                     var t=main?dest:guard!=null&&a.current_tile.isSameIsland(guard)?guard:home;
                     if(D(a.current_tile,t)<=144&&main)p.Ready++;
                     if(!main&&guard==null&&p.Aim!=WarAim.Regroup&&D(a.current_tile,home)<=225)continue;
-                    if(!main&&rear>=8||p.Sent>=24||Around(e,a.current_tile,8,true)>0)continue;
+                    if(!main&&rear>=8||p.Sent>=orders||Around(e,a.current_tile,8,true)>0)continue;
                     if(a.is_moving&&p.Since!=r.Tick&&(clock/5+a.getID())%3!=0)continue;
                     if(main&&p.Advancing&&beyond!=null&&t==goal){
                         if(siegeDetail.Contains(a))continue;
-                        if(D(a.current_tile,beyond)<D(goal,beyond)||D(a.current_tile,goal)<=1)t=beyond;
-                        else if(goal.isSameIsland(a.current_tile)){a.goTo(goal);p.Sent++;continue;}
+                        var face=secondGate!=null&&a.getID()%3==0?secondGate:goal;
+                        if(D(a.current_tile,beyond)<D(face,beyond)||D(a.current_tile,face)<=1)t=beyond;
+                        else if(face.isSameIsland(a.current_tile)){a.goTo(face);p.Sent++;continue;}
                     }
                     if(Send(a,t,main&&p.Advancing?2:main?5:8)){p.Sent++;if(!main)rear++;}
                 }

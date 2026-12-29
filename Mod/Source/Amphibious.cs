@@ -9,6 +9,7 @@ namespace Tides.Naval
         public SupplyTrain Cargo=new SupplyTrain();
         public int Quay,Shore,Beach,SeaGate,Start,Changed,Closest=int.MaxValue;
         public BeachStage Stage;
+        public bool Pickup;
         public List<long> Soldiers=new List<long>();
         public int Landed,BlockedRounds;
         public static int Strength(int available,int era)
@@ -36,7 +37,7 @@ namespace Tides.Naval
             return 8;
         }
         public void Change(BeachStage stage,int tick){Stage=stage;Changed=tick;Closest=int.MaxValue;}
-        public string Label {get{return Stage==BeachStage.Muster?"港口集结":Stage==BeachStage.Crossing?"抢滩航渡":Stage==BeachStage.Assault?"夺取滩头":"撤回母港";}}
+        public string Label {get{return Pickup?"接应回援":Stage==BeachStage.Muster?"港口集结":Stage==BeachStage.Crossing?"抢滩航渡":Stage==BeachStage.Assault?"夺取滩头":"撤回母港";}}
     }
     public sealed partial class Realm
     {

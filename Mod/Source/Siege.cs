@@ -46,7 +46,7 @@ namespace Tides.Naval
                 bucket.Add(unit);
             }
             foreach(var e in current)if(e.Error==null&&(e.War||e.UnderRaid))
-            foreach(var unit in e.K.getUnits()){
+            foreach(var unit in e.Troops){
                 if(!Soldier(unit,e.K)||!Land(unit.current_tile))continue;
                 var t=unit.current_tile;int key=Site.Key(t.x>>4,t.y>>4);
                 List<Actor> bucket;

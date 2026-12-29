@@ -66,7 +66,7 @@ namespace Tides.Naval
             }
             if(anchor==null)return;
             Actor pick=null;int best=26*26,inside=0;
-            foreach(var a in e.K.getUnits()){
+            foreach(var a in e.Troops){
                 if(!Soldier(a,e.K)||dispatched.Contains(a.getID())||a.city==null||a.city.id!=f.City)continue;
                 int d=D(a.current_tile,anchor);
                 if(d<=16){if(++inside>=2)return;continue;}

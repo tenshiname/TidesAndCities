@@ -7,8 +7,10 @@ namespace Tides.Naval
     public sealed partial class Fort
     {
         public DefenceLine Layer;
+        public int Belt;
         [Newtonsoft.Json.JsonIgnore] public bool Earthwork {get{return Layer==DefenceLine.Ditch;}}
         public string LineName(){
+            if(Belt>=3)return "第"+Belt+"道城墙";
             return Layer==DefenceLine.Inner?"内城环墙":Layer==DefenceLine.Keep?"内城":Layer==DefenceLine.Redoubt?
                 (Level>=8?"装甲堡":Level>=7?"棱堡":"前哨堡"):Earthwork?(Level>=8?"战壕":"干壕"):"外墙";
         }

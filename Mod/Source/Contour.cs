@@ -148,7 +148,7 @@ namespace Tides.Naval
         public static District Detour(Fort line,List<Site> sites,Func<int,int,int> ground,Fort inner=null){
             // The new-project limit must not force replacement of a finished
             // 96-tile ring for a two-tile bypass. Only repairs use this reserve.
-            int limit=line.Layer==DefenceLine.Inner?104:264;
+            int limit=line.Layer==DefenceLine.Inner?104:line.Belt>=3?line.Belt*128+8:264;
             var path=new List<int>(line.Route);
             if(path.Count<8||path.Count>limit)return null;
             District result=null;
@@ -206,7 +206,7 @@ namespace Tides.Naval
             return null;
         }
         static District Search(int cx,int cy,List<Site> sites,Func<int,int,int> terrain,Fort inner,Fort prior){
-            int limit=inner==null?96:256;
+            int limit=inner==null?96:prior!=null&&prior.Belt>=3?prior.Belt*128:256;
             var plots=new List<Target>();
             var occupied=new HashSet<int>();
             Box keep=default(Box);
@@ -225,7 +225,8 @@ namespace Tides.Naval
                 int dx=Math.Abs(a.Area.L-cx)+Math.Abs(a.Area.B-cy),dy=Math.Abs(b.Area.L-cx)+Math.Abs(b.Area.B-cy);
                 return dx==dy?a.Area.Compare(b.Area):dx.CompareTo(dy);
             });
-            if(plots.Count>48)plots.RemoveRange(48,plots.Count-48);
+            int cap=limit>256?100:48;
+            if(plots.Count>cap)plots.RemoveRange(cap,plots.Count-cap);
             var seen=new HashSet<Box>();var boxes=new List<Box>();
             foreach(var p in plots){
                 var b=inner==null?p.Area:p.Area.Join(keep);

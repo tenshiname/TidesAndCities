@@ -8,6 +8,61 @@ namespace Tides.Naval {
         static bool registeredTerrain;
         static int terrain;
         static readonly string[] terrainNames={"原版","双陆海峡","群岛航路","环海列国"};
+        static float menuCheck;
+        static RectTransform chartMenu;
+        static Sprite[] terrainArt=new Sprite[4];
+        static Sprite Preview(int n){
+            if(terrainArt[n]!=null)return terrainArt[n];
+            var terrainGen=new Seaways(n,440+n*8);
+            var map=new Texture2D(48,48,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
+            Color32[] shades={new Color32(24,76,142,255),new Color32(45,111,180,255),new Color32(66,167,200,255),
+                new Color32(232,205,120,255),new Color32(149,193,70,255),new Color32(76,152,74,255),
+                new Color32(104,118,74,255),new Color32(127,119,103,255)};
+            for(int j=0;j<48;j++)for(int i=0;i<48;i++){
+                float x=(i+.5f)/48,y=(j+.5f)/48;
+                map.SetPixel(i,j,shades[terrainGen.Band(terrainGen.At(x,y),x,y)]);
+            }
+            map.Apply(false,true);
+            return terrainArt[n]=Sprite.Create(map,new Rect(0,0,48,48),new Vector2(.5f,.5f),1);
+        }
+        static void ResetTerrainChoice(){terrain=0;}
+        static void OfferCharts(){
+            if(chartMenu!=null||Time.unscaledTime<menuCheck||!ScrollWindow.isWindowActive())return;
+            menuCheck=Time.unscaledTime+.38f;
+            foreach(var b in UnityEngine.Object.FindObjectsOfType<ButtonClickMaptemplate>()){
+                if(b.name!="continent")continue;
+                var parent=(RectTransform)b.transform.parent;
+                var grid=parent.GetComponent<GridLayoutGroup>();if(grid==null)continue;
+                chartMenu=parent;
+                if(parent.Find("Strait1")!=null)return;
+                var space=grid.spacing;
+                int rows=(parent.childCount+6)/4;
+                grid.constraint=GridLayoutGroup.Constraint.FixedColumnCount;grid.constraintCount=4;
+                grid.cellSize=new Vector2(40,Mathf.Min(40,(parent.rect.height-6)/rows-1));
+                grid.spacing=new Vector2(space.x,1);
+                for(int i=1;i<=3;i++){
+                    int kind=i;
+                    var node=new GameObject("Strait"+kind,typeof(RectTransform),typeof(Image),typeof(Button));
+                    var r=(RectTransform)node.transform;r.SetParent(parent,false);r.SetSiblingIndex(i);
+                    var image=node.GetComponent<Image>();image.sprite=Preview(i);image.preserveAspect=true;
+                    var button=node.GetComponent<Button>();button.targetGraphic=image;
+                    var label=new GameObject("Title",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
+                    var box=label.rectTransform;box.SetParent(r,false);box.anchorMin=Vector2.zero;box.anchorMax=new Vector2(1,.32f);
+                    box.offsetMax=box.offsetMin=Vector2.zero;label.color=new Color(.05f,.14f,.18f,.92f);label.raycastTarget=false;
+                    var txt=new GameObject("Name",typeof(RectTransform),typeof(Text)).GetComponent<Text>();
+                    var tr=txt.rectTransform;tr.SetParent(box,false);tr.anchorMin=Vector2.zero;tr.anchorMax=Vector2.one;
+                    tr.offsetMax=tr.offsetMin=Vector2.zero;
+                    txt.font=live.uiFont;txt.text=terrainNames[i];txt.alignment=TextAnchor.MiddleCenter;
+                    txt.resizeTextForBestFit=true;txt.fontSize=9;txt.resizeTextMinSize=5;txt.resizeTextMaxSize=9;
+                    txt.raycastTarget=false;txt.color=new Color(1,.91f,.61f);
+                    button.onClick.AddListener(()=>{
+                        Config.current_map_template="continent";terrain=kind;
+                        ScrollWindow.showWindow("new_world_templates_2");
+                    });
+                }
+                break;
+            }
+        }
         static void ShowTerrain(WorldTemplatesWindow __instance){
             var preview=__instance.preview_template;
             if(preview==null)return;
@@ -81,6 +136,8 @@ namespace Tides.Naval {
             Add("tides_endless","无垠",15);
             if(!registeredTerrain){
                 var harmony=new Harmony("tides.world.seaways");
+                harmony.Patch(AccessTools.Method(typeof(ButtonClickMaptemplate),"click"),
+                    prefix:new HarmonyMethod(typeof(TidesRuntime),nameof(ResetTerrainChoice)));
                 harmony.Patch(AccessTools.Method(typeof(WorldTemplatesWindow),"OnEnable"),
                     postfix:new HarmonyMethod(typeof(TidesRuntime),nameof(ShowTerrain)));
                 harmony.Patch(AccessTools.Method(typeof(MapGenerator),"schedulePerlinNoiseMap"),

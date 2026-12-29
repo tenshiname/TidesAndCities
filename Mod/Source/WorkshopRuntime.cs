@@ -35,7 +35,7 @@ namespace Tides.Naval
             if(b.Parts<(r.Law==0?1:4))return;
             Actor hurt=null;
             int need=0;
-            foreach(var a in e.K.getUnits())
+            foreach(var a in e.Local(city.id))
             {
                 if(!Live(a)||a.city!=city||a.asset.is_boat||a.isInsideSomething())continue;
                 int loss=a.getMaxHealth()-a.getHealth();

@@ -1,14 +1,36 @@
 using System;
+using System.Collections.Generic;
 namespace Tides.Naval {
     // Coordinates are fractions of map width/height. Negative elevation is sea.
     internal sealed class Seaways {
         readonly int mode;
-        readonly int seed;
+        int seed;
         readonly float[] field=new float[256*256];
         public Seaways(int style,int key){
-            mode=style;seed=key;
-            var rng=new Random(key);
-            for(int i=0;i<field.Length;i++)field[i]=(float)(rng.NextDouble()*2-1);
+            mode=style;
+            for(int attempt=0;attempt<12;attempt++){
+                seed=unchecked(key+attempt*104729);
+                var rng=new Random(seed);isles.Clear();
+                if(style==2)Archipelago(rng);
+                for(int i=0;i<field.Length;i++)field[i]=(float)(rng.NextDouble()*2-1);
+                if(Navigable())break;
+            }
+        }
+        // Reject overly enclosed layouts before allocating any full-size relief.
+        bool Navigable(){
+            const int n=128;
+            int water=0,read=0,end=0;
+            var wet=new bool[n*n];
+            var queue=new int[n*n];
+            for(int i=0;i<n*n;i++){
+                wet[i]=At((i%n+.5f)/n,(i/n+.5f)/n)<0;
+                if(wet[i])water++;
+            }
+            if(water<n*n*.32f||water>n*n*.691f)return false;
+            void Add(int i){if(i<0||i>=wet.Length||!wet[i])return;wet[i]=false;queue[end++]=i;}
+            Add(0);
+            while(read<end){int i=queue[read++];Add(i-1);Add(i+1);Add(i-n);Add(i+n);}
+            return end>=water*.977f;
         }
         static float Ease(float f)=>f*f*(3-2*f);
         float N(float x,float y){
@@ -21,41 +43,69 @@ namespace Tides.Naval {
         static float Abs(float x)=>Math.Abs(x);
         static float Min(float x,float y)=>Math.Min(x,y);
         static float Max(float x,float y)=>Math.Max(x,y);
+        static float Lens(float x,float y,float w,float h){
+            x/=w;y/=h;
+            return (1-(float)Math.Sqrt(x*x+y*y))*Min(w,h);
+        }
+        readonly List<float[]> isles=new List<float[]>();
+        void Archipelago(Random rng){
+            // Poisson-like scatter with satellites, never a rectangular island grid.
+            float J()=>((float)rng.NextDouble()-.5f);
+            for(int tries=0;tries<320&&isles.Count<17;tries++){
+                float x=J()*.86f,y=J()*.86f;
+                float r=(tries<12?.149f:tries<65?.108f:.076f)*(1+J()*.54f);
+                bool ok=true;
+                foreach(var o in isles){
+                    float dx=x-o[0],dy=y-o[1],dist=(r+o[2])*.91f;
+                    if(dx*dx+dy*dy<dist*dist){ok=false;break;}
+                }
+                if(ok)isles.Add(new[]{x,y,r,r*(1+J()*.68f),J()*.8f});
+            }
+        }
         public float At(float s,float t){
-            // Rotate and reflect the macro layout without changing the sea margin.
             if((seed&1)!=0){float tmp=t;t=s;s=tmp;}
             if((seed&2)!=0)s=1-s;
             float edge=Min(Min(s,1-s),Min(t,1-t));
-            if(edge<.005f)return -.12f;
-            float bends=N(s*3+18,t*3+22),turn=N(s*4-8,t*4-4);
-            float x=s-.5f+.052f*bends,y=t-.5f+.051f*turn;
-            float coast=.042f*N(s*8,t*8)+.026f*N(s*17,t*17)+.013f*N(s*40,t*40)+.006f*N(s*94,t*94);
-            float height;
+            if(edge<.008f)return -.115f;
+            float a=N(s*3+31,t*3-14),b=N(s*3-41,t*3+18);
+            float x=s-.5f+.077f*a+.026f*N(9*s+13,9*t);
+            float y=t-.5f+.077f*b+.026f*N(9*s,9*t+41);
+            float coast=.040f*N(6*x+41,6*y)+.025f*N(s*16,t*16)+.014f*N(s*36,t*36)
+                +.008f*N(s*79,t*79)+.004f*N(s*168,t*168)+.002f*N(s*351,t*351);
+            float height,cut=1;
             if(mode==1){
-                // Two temperate cores separated by a navigable strait.
-                float dx=Abs(x)-.243f;
-                float d=(float)Math.Sqrt(dx*dx+y*y*.31f);
-                height=.212f-d+coast;
-                float channel=Abs(s-.5f+.037f*N(t*4,11))-.017f;
-                height=Min(height,channel*1.7f-.007f);
+                float bend=.071f*N(t*3,75)+.017f*N(t*9,24)+.045f*(t-.5f);
+                float spine=s-.5f+bend;
+                float west=Max(Lens(x+.237f,y+.07f,.224f,.395f),Lens(x+.28f,y-.25f,.146f,.185f));
+                float east=Max(Lens(x-.217f,y-.055f,.206f,.38f),Lens(x-.29f,y+.3f,.144f,.112f));
+                height=Max(west,east)+coast;
+                cut=Abs(spine)-.021f-.014f*N(t*4,3)-.008f*coast;
+                cut+=Min(.004f,coast*.34f);
             }else if(mode==2){
-                // Staggered islands; a pair of continuous channels between rows.
-                float row=(y+.5f)*3;
-                int j=(int)Math.Floor(row);
-                float v=row-j-.5f;
-                float u=(x+.5f)*4+(j==1?.42f:0);
-                int i=(int)Math.Floor(u);u-=i+.5f;
-                float radius=.397f+.092f*N(i+80,j+63);
-                height=.26f*(radius-(float)Math.Sqrt(u*u+v*v))+coast*.68f;
-                height=Min(height,(.42f-Abs(v))*.28f-.004f);
+                height=-1;
+                foreach(var land in isles){
+                    float dx=x-land[0],dy=y-land[1];
+                    if(Abs(dx)>.32f||Abs(dy)>.3f)continue;
+                    height=Max(height,Lens(dx+dy*land[4],dy,land[2],land[3]));
+                }
+                height+=coast*.93f;
+                // A meandering deep passage. Off-axis islands may form land bridges.
+                cut=Abs(s-.51f+.112f*N(t*2.6f,32)+.032f*N(8*t,10))-.019f+coast*.24f;
             }else{
-                // An inland sea with four exits and an island in the middle.
-                float d=(float)Math.Sqrt(x*x+y*y);
-                height=.132f-Abs(d-.316f)+coast;
-                float gate=Min(Abs(x),Abs(y))-.014f;
-                height=Max(.06f-d+coast*.35f,Min(height,gate*1.7f-.006f));
+                float dx=x+.04f,dy=y-.026f;
+                float outer=Lens(x,y,.453f,.447f);
+                float inlet=Max(Lens(dx,dy,.238f,.176f),Lens(x-.117f,y+.11f,.149f,.135f));
+                height=Min(outer,-inlet)+coast;
+                float arm=s-.49f+(t-.5f)*(.34f+N(64,42)*.36f)+.078f*N(t*4,34)+.02f*N(t*13,51);
+                float arm2=t-.51f-(s-.5f)*.31f+.082f*N(s*3,65)+.028f*N(s*8,42);
+                cut=Min(Abs(arm),Abs(arm2))-.021f+coast*.32f;
+                float island=Lens(dx-.034f,dy+.014f,.072f,.049f)+coast*.5f;
+                height=Max(island,Min(cut*1.7f,height));cut=1;
             }
-            return Min(height,(edge-.059f)*1.65f+coast*.76f+.018f*turn);
+            float shoals=.038f*N(18*s+8,18*t)-.034f+coast*.36f;
+            if(height>-.091f)height=Max(height,Min(shoals,-.024f-height*.46f));
+            float rim=(edge-.053f)*1.6f+.028f*N(s*8+43,t*8)+coast*.58f;
+            return Min(Min(height,cut*1.55f),rim);
         }
         public int Band(float h,float s,float t){
             if(h<-.067f)return 0;

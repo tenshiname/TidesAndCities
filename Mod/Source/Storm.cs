@@ -44,7 +44,7 @@ namespace Tides.Naval
             if(op.Cargo.Starved()){FinishInvasion(e,op,"滩头断粮 · 转交陆军");return;}
             if(fighters<2||e.R.Tick%3!=0)return;
             int guards=0;
-            foreach(var a in states[op.Enemy].K.getUnits())
+            foreach(var a in states[op.Enemy].Troops)
                 if(Soldier(a,states[op.Enemy].K)&&D(a.current_tile,center)<=64)guards++;
             if(AssaultRules.CanOccupy(fighters,guards,fighters>0,Hostile(e.K.id,op.Enemy)))
             {
@@ -103,7 +103,7 @@ namespace Tides.Naval
             if(blocking!=null)
             foreach(var e in current)if(e.Error==null&&e.War)
             {
-                foreach(var a in e.K.getUnits())
+                foreach(var a in e.Troops)
                 {
                     if(!Soldier(a,e.K)||dispatched.Contains(a.getID())||Assigned(e,a)||!Land(a.current_tile))continue;
                     var t=a.current_tile;
@@ -171,7 +171,7 @@ namespace Tides.Naval
                 engines.Add(new[]{start.x,start.y,cell.X,cell.Y,tech,g.Turns,(int)machine});
                 if(g.Turns%3!=0)continue;
                 int guard=0;
-                foreach(var defender in owner.K.getUnits())
+                foreach(var defender in owner.Troops)
                 {
                     if(!Soldier(defender,owner.K)||D(defender.current_tile,site)>49||!FieldLane(defender.current_tile,site))continue;
                     guard++;if(guard==4)break;
@@ -205,7 +205,7 @@ namespace Tides.Naval
                     var j=ReadLog(war);j.Last=clock;
                     Remember(j.Rows,(clock/60+1)+"年  "+attackers.Name+" · "+info,24);changedWars.Add(war);
                 }
-                foreach(var a in attackers.K.getUnits())if(Soldier(a,attackers.K)&&D(a.current_tile,site)<=16&&
+                foreach(var a in attackers.Troops)if(Soldier(a,attackers.K)&&D(a.current_tile,site)<=16&&
                     !dispatched.Contains(a.getID())&&!Assigned(attackers,a))a.goTo(site);
             }
             foreach(int key in obsolete)teams.Remove(key);

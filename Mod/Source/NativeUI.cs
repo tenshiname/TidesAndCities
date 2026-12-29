@@ -42,7 +42,7 @@ namespace Tides.Naval
         void NativeUI()
         {
             if(uiFault||Config.worldLoading)return;
-            if(uiBoot){RefreshNative();return;}
+            if(uiBoot){OfferCharts();RefreshNative();return;}
             if(PowersTab.getActiveTab()==null||TabManager.TabKingdoms==null)return;
             uiBoot=true;
             AddWorldSizes();
@@ -351,7 +351,7 @@ namespace Tides.Naval
             if(bubble!=null)Destroy(bubble.gameObject);
             ClearPortrait();if(report!=null)Destroy(report.gameObject);
             if(strip!=null)Destroy(strip.gameObject);
-            if(alert!=null)Destroy(alert.gameObject);if(dropSurface!=null)Destroy(dropSurface.gameObject);ResetSeas();
+            if(battleAshore!=null)Destroy(battleAshore.gameObject);if(alert!=null)Destroy(alert.gameObject);if(dropSurface!=null)Destroy(dropSurface.gameObject);ResetSeas();
             if(desk!=null)Destroy(desk.gameObject);
             foreach(var b in powers)if(b!=null)Destroy(b.gameObject);
             foreach(var s in medals)if(s!=null){Destroy(s.texture);Destroy(s);}

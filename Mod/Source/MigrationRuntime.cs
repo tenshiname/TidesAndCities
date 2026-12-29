@@ -33,7 +33,7 @@ namespace Tides.Naval
             if(gate==null)return;
             var e=states[a.Realm.Owner];var city=CouncilCity(e,a.Town.City);
             Actor chosen=null;int best=int.MaxValue;
-            foreach(var person in e.K.getUnits()){
+            foreach(var person in e.Local(city.id)){
                 if(!Free(person,city)||!CanTravel(person,city,e,a)||person.current_tile.zone_city!=city||
                     a.Town.Residents.NeedsBreak(person.getID(),a.Realm.Tick)||!person.current_tile.isSameIsland(gate))continue;
                 if(why==Motive.Poverty&&LivingBand(person)!=Census.Poor)continue;

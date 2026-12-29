@@ -7,16 +7,21 @@ namespace Tides.Naval {
         int filter;
         static readonly string[] kinds={"时代","城市","粮荒","迁徙","下水","海战","陆战","攻城","破口","战报","人口","贸易","战役"};
         static readonly int[] stamps={1,15,11,19,5,6,18,4,9,17,15,16,21};
-        static readonly string[] filters={"全部","战场","民生","战报"};
+        static readonly string[] filters={"全部","战场","民生","战报","陆战"};
         void DiaryPanel(){
-            for(int j=0;j<4;j++)
-                if(Chip(18+j*104,6,98,42,filters[j],filter==j?Teal:Slate,filter==j?Gold:Paper,"filter:"+j)){filter=j;linePage=0;}
+            for(int j=0;j<filters.Length;j++)
+                if(Chip(18+j*86,6,80,42,filters[j],filter==j?Teal:Slate,filter==j?Gold:Paper,"filter:"+j)){filter=j;linePage=0;}
             if(Chip(454,6,175,42,newsOn?"世界提示 · 开":"世界提示 · 关",Slate,newsOn?Mint:Muted,"updates"))newsOn=!newsOn;
             if(Chip(638,6,158,42,overlay?"标记 · 开":"标记 · 关",Slate,overlay?Mint:Muted,"markers"))Navigate(7);
             if(Chip(805,6,144,42,"海战实况",Teal,Paper,"all:naval"))GoDesk(12);
             if(Chip(958,6,160,42,"操作指引",Slate,Gold,"howto"))GoDesk(29);
             reading.Clear();
-            foreach(var n in diary.Lines){
+            if(filter==4){
+                foreach(var f in diary.Active)if(f.Announced)
+                    reading.Add(new DispatchNote{Kind=f.Siege?NewsKind.Siege:NewsKind.Field,Tick=f.Last,Action=f.Id,City=f.City,
+                        Nation=f.A,X=f.X,Y=f.Y,Text=FrontName(f)+" · "+f.Stage+" · 交锋 "+f.Blows+" 次"});
+                reading.Sort((a,b)=>diary.Active.Find(v=>v.Id==b.Action).Blows.CompareTo(diary.Active.Find(v=>v.Id==a.Action).Blows));
+            }else foreach(var n in diary.Lines){
                 if(filter==1&&(n.Action==0||n.Kind==NewsKind.Result))continue;
                 if(filter==2&&n.Action!=0||filter==3&&n.Kind!=NewsKind.Result)continue;
                 reading.Add(n);

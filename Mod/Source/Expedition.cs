@@ -88,7 +88,7 @@ namespace Tides.Naval
                 WorldTile home,pier;int score;
                 if(!FindBeach(port.city,port.current_tile,ship.current_tile,10,true,false,out home,out pier,out score))continue;
                 var candidates=new List<Actor>();
-                foreach(var a in e.K.getUnits())
+                foreach(var a in e.Troops)
                     if(Soldier(a,e.K)&&!dispatched.Contains(a.getID())&&a.current_tile.isSameIsland(home)&&D(a.current_tile,home)<=6400&&TaxiManager.getRequestForActor(a)==null)candidates.Add(a);
                 int size=Landing.Strength(candidates.Count,r.Tech[5]);if(size<2)continue;
                 candidates.Sort((a,b)=>D(a.current_tile,home).CompareTo(D(b.current_tile,home)));
@@ -101,7 +101,7 @@ namespace Tides.Naval
                     bool same=center.isSameIsland(home);
                     if(same&&D(home,center)<24*24)continue;
                     WorldTile beach,water;
-                    if(!FindBeach(town,center,pier,24,false,same,out beach,out water,out score))continue;
+                    if(!FindBeach(town,center,pier,24,false,same,out beach,out water,out score)||!InsideReach(c,water.x,water.y))continue;
                     if(r.Council.Avoid==town.id&&r.Tick<r.Council.AvoidUntil)continue;
                     int value=Prize(e,foe,town,0)+size*2-score/2+
                         r.Store(port.city.id).Readiness((int)Math.Sqrt(D(pier,water)),105);
@@ -137,7 +137,7 @@ namespace Tides.Naval
             var r=e.R;int tick=r.Tick;
             Entry enemy;City target=null;
             if(states.TryGetValue(op.Enemy,out enemy)&&Hostile(r.Owner,op.Enemy))target=enemy.K.cities.Find(z=>z.id==op.Target);
-            if(target!=null)FeedLanding(e,op);
+            if(target!=null&&!op.Pickup)FeedLanding(e,op);
             if(op.Stage==BeachStage.Assault)
             {
                 if(target==null){FinishInvasion(e,op,e.K.cities.Exists(z=>z.id==op.Target)?"登陆城镇易主":"远征结束");return;}
@@ -157,6 +157,7 @@ namespace Tides.Naval
             if(Booking.GetValue(boat)!=null&&aboard==0){
                 FinishInvasion(e,op,op.Stage==BeachStage.Muster?"运输舰另有任务 · 解除军需预留":"运输舰执行其他任务");return;
             }
+            if(op.Pickup){Evacuate(e,op,c,ship,boat,aboard);return;}
             var home=Point(op.Shore);var pier=Point(op.Quay);
             var land=Point(op.Beach);var water=Point(op.SeaGate);
             if(op.Stage==BeachStage.Muster&&aboard==0&&target==null){FinishInvasion(e,op,"目标失效 · 解除军需预留");return;}

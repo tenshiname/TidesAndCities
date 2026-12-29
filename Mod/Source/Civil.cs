@@ -146,6 +146,9 @@ namespace Tides.Naval
             var hooks=Harmony.GetPatchInfo(movement);
             if(hooks==null||!System.Linq.Enumerable.Contains(hooks.Owners,patch))
                 new Harmony(patch).Patch(movement,prefix:new HarmonyMethod(typeof(TidesRuntime),nameof(AllowStep)));
+            new Harmony(patch).Patch(AccessTools.Method(typeof(Actor),"findCurrentTile"),
+                prefix:new HarmonyMethod(typeof(TidesRuntime),nameof(BeforeReconcile)),
+                postfix:new HarmonyMethod(typeof(TidesRuntime),nameof(AfterReconcile)));
             var capture=AccessTools.Method(typeof(City),"addCapturePoints",new[]{typeof(Actor),typeof(int)});
             if(capture==null)return;
             hooks=Harmony.GetPatchInfo(capture);
@@ -222,18 +225,7 @@ namespace Tides.Naval
             if(__0==null)return true;
             var a=__instance;var start=a.current_tile;
             if(start==null||start==__0||map==null)return sim.CrossDitch(a,__0);
-            int dx=__0.x-start.x,dy=__0.y-start.y,n=Math.Max(Math.Abs(dx),Math.Abs(dy));
-            // Check intermediate tiles of a short stride as well as the
-            // landing tile. Long relocations are not normal path movement.
-            for(int i=n>8?n:1;i<=n;i++){
-                var t=i==n?__0:Tile(Fort.Sample(start.x,dx,i,n),Fort.Sample(start.y,dy,i,n));
-                if(t==null||!map.TryGetValue(t,out var b)||!b.Standing(t)||a.kingdom==null||
-                    !b.Enemies.Contains(a.kingdom)||a.asset==null||a.asset.is_boat||a.asset.flying||
-                    a.asset.ignore_blocks||a.isInsideSomething())continue;
-                lock(sim.impacts)sim.impacts[a]=b;
-                a.stopMovement();
-                return false;
-            }
+            if(sim.BlockPath(a,start,__0))return false;
             return sim.CrossDitch(a,__0);
         }
         readonly Dictionary<int,int> meleePressure=new Dictionary<int,int>();
@@ -267,7 +259,7 @@ namespace Tides.Naval
                     }
                     int defenders=0;
                     Actor relief=null;int nearest=24*24;
-                    if(owner.GuardTick!=clock){owner.GuardTick=clock;owner.Defenders.Clear();foreach(var u in owner.K.getUnits())if(Live(u)&&u.is_profession_warrior)owner.Defenders.Add(u);}
+                    if(owner.GuardTick!=clock){owner.GuardTick=clock;owner.Defenders.Clear();foreach(var u in owner.Troops)if(Live(u)&&u.is_profession_warrior)owner.Defenders.Add(u);}
                     foreach(var guard in owner.Defenders)
                     {
                         if(!Soldier(guard,owner.K)||Driving(guard)||Assigned(owner,guard)||!guard.current_tile.isSameIsland(site))continue;
@@ -360,7 +352,7 @@ namespace Tides.Naval
         {
             Actor best=null;int dist=int.MaxValue;
             var home=e.R.DistrictLife(town.id);var daily=home?.Residents;
-            foreach(var a in e.K.getUnits())
+            foreach(var a in e.Local(town.id))
             {
                 if(!Free(a,town)||a.getID()==except)continue;
                 long id=a.getID();
@@ -487,7 +479,7 @@ namespace Tides.Naval
         Fort BuildRings(Entry e,City city,WorldTile center,int offset,out Works shop){
             var r=e.R;
             var inner=r.Forts.Find(x=>x.City==city.id&&x.Layer==DefenceLine.Inner);
-            var outer=r.Forts.Find(x=>x.City==city.id&&x.Layer==DefenceLine.Curtain);
+            var outer=r.Forts.Find(x=>x.City==city.id&&x.Layer==DefenceLine.Curtain&&x.Belt==0);
             if(outer?.Route!=null&&outer.Cells==null)outer.Prepare((x,y)=>TerrainOf(x,y,city));
             int people=city.getPopulationPeople();
             bool start=r.Tech[4]>=2&&people>=8;
@@ -526,7 +518,7 @@ namespace Tides.Naval
                 if(outer.Route!=null){
                     if(priority&&outer.Rest==0)outer.StandDown();
                     else WorkRing(e,city,outer,offset,priority?null:shop);
-                    if(!priority)MaintainWorks(e,city,center,outer,offset);
+                    if(!priority){ExpandCity(e,city,center,outer,offset,people);MaintainWorks(e,city,center,outer,offset);}
                 }
             }
             return focus;

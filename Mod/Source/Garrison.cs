@@ -32,7 +32,7 @@ namespace Tides.Naval
             watchCandidates.Clear();reliefWatch.Clear();
             bool contact=f.ContactUntil>clock;
             bool alarm=city.isInDanger()||f.Rest>0||e.War||contact;
-            foreach(var a in e.K.getUnits()){
+            foreach(var a in e.Troops){
                 if(!LocalGuard(a,e,f)||!Land(a.current_tile))continue;
                 if(!f.Posts.ContainsValue(a.getID())&&a.is_moving&&a.current_tile.zone_city!=city)continue;
                 watchCandidates.Add(a);

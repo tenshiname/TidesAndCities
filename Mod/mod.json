@@ -1,7 +1,7 @@
 {
   "name": "竹取的worldbox",
   "author": "竹取",
-  "version": "0.34.1",
-  "description": "大陆模板新增三种地形，最大 1536×1536。文明栏可查科技、舰队与战况。",
+  "version": "0.35.0",
+  "description": "文明演进、城防、陆海战役。新世界提供海峡、群岛与内海，最大 1536×1536。",
   "GUID": "TidesAndCitiesNaval"
 }

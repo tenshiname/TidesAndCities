@@ -34,7 +34,7 @@ namespace Tides.Naval
         public static int Force(int eligible,bool relief,bool secondary){
             if(eligible<=0)return 0;
             int keep=relief&&!secondary?0:Math.Max(1,(eligible+(secondary?2:3))/(secondary?3:4));
-            int n=Math.Min(72,eligible-keep);
+            int n=Math.Min(288,eligible-keep);
             return !relief&&n<3?0:n;
         }
         public static bool Launch(int escorts,int opposition){
@@ -45,11 +45,10 @@ namespace Tides.Naval
             Aim=aim;Base=home;Enemy=enemy;Target=town;Since=Progress=tick;
             Advancing=false;Best=int.MaxValue;Column.Clear();Ready=Sent=Reserve=0;
         }
-        // The original roll remains fixed through the march. Replacing losses
-        // every review would conceal a routed column and exhaust the garrison.
+        // Check the surviving column before authorizing a new wave.
         public bool Advance(int tick,int alive,int near,int distance){
             if(Aim!=WarAim.March)return false;
-            if(alive<2||alive*2<Column.Count||tick-Since>=210)return BreakOff(tick);
+            if(alive<2||alive*2<Column.Count||tick-Since>=210&&tick-Progress>=35)return BreakOff(tick);
             if(!Advancing){
                 if(near*5<alive*3&&tick-Since<18)return false;
                 Advancing=true;Progress=tick;

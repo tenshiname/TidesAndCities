@@ -48,7 +48,7 @@ namespace Tides.Naval
             var life=t.Residents;
             if(life.Active.Count>=life.Places(t.Population,t.Level(TownLife.Urban)))return;
             candidates.Clear();
-            foreach(var a in e.K.getUnits()){
+            foreach(var a in e.Local(town.id)){
                 if(!Free(a,town)||t.Migration.Trip?.Actor==a.getID()||life.Busy(a.getID())||!ResidentReady(a,town,e,t,shop))continue;
                 long id=a.getID();
                 candidates.Add(new Candidate{Unit=a,Id=id,History=life.Find(id),

@@ -13,8 +13,11 @@ namespace Tides.Naval
             gameObject.AddComponent<TidesRuntime>().EnableWalls();
             TidesRuntime.RegisterGovernment();
             TidesRuntime.AddWorldSizes();
-            TidesRuntime.RegisterHost();
-            Debug.Log("[Tides] 0.34.1");
+            TidesRuntime.RegisterHost();TidesRuntime.DiplomacyHooks();
+            new HarmonyLib.Harmony("tides.cities.ledger").Patch(
+                HarmonyLib.AccessTools.Method(typeof(NameGenerator),"generateName"),
+                postfix:new HarmonyLib.HarmonyMethod(typeof(TidesRuntime),"NewName"));
+            Debug.Log("[Tides] 0.35.0");
         }
     }
 
@@ -31,6 +34,12 @@ namespace Tides.Naval
             public long Culture,Hub;
             public int Development;
             public readonly List<Actor> Defenders=new List<Actor>();
+            public readonly List<Actor> Troops=new List<Actor>();
+            public readonly Dictionary<long,List<Actor>> ByCity=new Dictionary<long,List<Actor>>();
+            public readonly List<KeyValuePair<long,Actor>> Hulls=new List<KeyValuePair<long,Actor>>();
+            public readonly Dictionary<long,Vessel> ByHull=new Dictionary<long,Vessel>();
+            static readonly List<Actor> emptyRoster=new List<Actor>();
+            public List<Actor> Local(long town)=>ByCity.TryGetValue(town,out var v)?v:emptyRoster;
             public int GuardTick=-1,CouncilTick=-1;
             public readonly FieldReport Army=new FieldReport();
             public List<Building> Ports=new List<Building>();
@@ -93,7 +102,7 @@ namespace Tides.Naval
                     ResetWalls();ClearPaint();HideScene();admiral.Reset();waters.Clear();ResetArchive();
                     admiral.Fire.Water=(x,y)=>{var t=Tile(x,y);return t!=null&&t.Type.ocean;};
                     states.Clear();ResetTrade();density.Clear();current.Clear();actors.Clear();fleet.Clear();harbours.Clear();marks.Clear();
-                    RepairTransportIds(w);
+                    refreshRoutes=-1;envoyRoutes.Clear();supplyPorts.Clear();RepairTransportIds(w);ReadNames(w);
                     lastTime=time;fault=null;
                 }
                 if(fault!=null||Math.Floor(time/Interval)<=Math.Floor(lastTime/Interval))return;
@@ -165,6 +174,10 @@ namespace Tides.Naval
                 if(founder!=null)e.R.Lineage.Found(founder);
             }
             InheritAndTransfer();
+            foreach(var e in current){
+                e.Troops.Clear();e.Hulls.Clear();
+                foreach(var local in e.ByCity.Values)local.Clear();
+            }
             CollectBoats();
             expired.Clear();foreach(long id in states.Keys)if(!present.Contains(id))expired.Add(id);
             foreach(long id in expired)states.Remove(id);
@@ -190,6 +203,7 @@ namespace Tides.Naval
             }
             IndexWalls();
             waters.Clear();admiral.Ports.Clear();
+            foreach(var kv in actors)if(kv.Value?.kingdom!=null&&states.TryGetValue(kv.Value.kingdom.id,out var country))country.Hulls.Add(kv);
             foreach(var e in current)if(e.Error==null)Muster(e);
             foreach(var e in current)if(e.Error==null)foreach(var b in e.Ports)
             {
@@ -201,7 +215,7 @@ namespace Tides.Naval
                     break;
                 }
             }
-            RunTrade();
+            ChartRoutes();RunTrade();
             admiral.SectorContact=ReportedSector;
             ReadyArmy();
             MountForces();
@@ -218,7 +232,7 @@ namespace Tides.Naval
             ShoreGuns();
             FireTowers();
             MotorActions();
-            FieldOrders();
+            FieldOrders();Shelter();
             RetireMotors();
             WriteStonework();
             ReportCombat();
@@ -231,7 +245,15 @@ namespace Tides.Naval
             CleanLedger();
             UpdateSeas();
             RecordNews();AdvanceHost();ColorLand();
-            foreach(var e in current)if(e.Error==null)e.K.data.set(Realm.DataKey,e.R.Save());
+            int cadence=residentLoad>=5000?9:residentLoad>=1800||Span>=1024?5:1;
+            foreach(var e in current)if(e.Error==null&&(cadence==1||e.R.Tick<4||(clock+e.R.Owner)%cadence==0))
+                e.K.data.set(Realm.DataKey,e.R.Save());
+        }
+        int residentLoad;
+        static void FlushKingdom(Kingdom __instance){
+            if(live==null||__instance?.data==null||Config.worldLoading)return;
+            if(live.states.TryGetValue(__instance.id,out var e)&&e.K==__instance&&e.Error==null&&e.R!=null)
+                __instance.data.set(Realm.DataKey,e.R.Save());
         }
         int SeaAt(WorldTile tile)
         {
@@ -323,11 +345,13 @@ namespace Tides.Naval
         {
             Realm r=e.R;
             var country=Profile(e);
-            foreach(var kv in actors)
+            e.ByHull.Clear();
+            foreach(var hull in r.Ships)e.ByHull[hull.Id]=hull;
+            foreach(var kv in e.Hulls)
             {
                 var a=kv.Value;
                 if(a.kingdom!=e.K||!Live(a))continue;
-                var ship=r.Ships.Find(x=>x.Id==kv.Key);
+                e.ByHull.TryGetValue(kv.Key,out var ship);
                 if(ship==null)
                 {
                     if(r.Tech[5]==0)continue;
@@ -392,6 +416,7 @@ namespace Tides.Naval
             c.Life=actor.getHealth()<=0?0:Math.Max(1,100*actor.getHealth()/Math.Max(1,actor.getMaxHealth()));
             if(c.Life==0){Lost(c);actor.checkDeath();return;}
             if(!Live(actor)||c.Passengers||c.Job==Duty.Transport||c.LandingRun)return;
+            if(TurnBack(c,actor))return;
             if(c.Ship.Engine>0 && clock%2==1)return;
             if(c.Ship.Retreat)
             {

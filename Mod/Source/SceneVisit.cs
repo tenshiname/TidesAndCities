@@ -51,7 +51,7 @@ namespace Tides.Naval {
         bool onTrip,smallReport,otherSide,ended;
         int visitX,visitY,visitTick;
         Vector3 returnPoint;
-        float returnZoom;
+        float returnZoom,tripZoom;
         MoveCamera moveView;
         string destination;
         Front front;
@@ -61,7 +61,7 @@ namespace Tides.Naval {
             var cam=Camera.main;if(cam==null)return;
             if(moveView==null)moveView=UnityEngine.Object.FindObjectOfType<MoveCamera>();
             returnPoint=cam.transform.position;returnZoom=cam.orthographicSize;
-            onTrip=true;smallReport=otherSide=ended=false;
+            tripZoom=0;onTrip=true;smallReport=otherSide=ended=false;
             if(report==null)MakeReport();
             ReportSize();
         }
@@ -95,7 +95,7 @@ namespace Tides.Naval {
             if(front!=null&&front.Siege)tripNames[0].text=otherSide?"看破口":"看城心";
             CenterTrip();
         }
-        void CenterTrip(){
+        void CenterTrip(bool resetScale=true){
             int x=visitX,y=visitY;
             if(front!=null){
                 x=front.X;y=front.Y;
@@ -109,7 +109,7 @@ namespace Tides.Naval {
             if(Camera.main!=null){
                 var cam=Camera.main;
                 cam.transform.position=new Vector3(x+.5f,y+.5f,cam.transform.position.z);
-                if(moveView!=null){
+                if(resetScale&&moveView!=null){
                     var d=routeEnd-routeFrom;
                     float span=Mathf.Max(Mathf.Abs(d.x)/Mathf.Max(cam.aspect,.1f),Mathf.Abs(d.y));
                     moveView.forceZoom(routeView?Mathf.Max(16,span*.78f+6):front==null?16f:12f);
@@ -166,6 +166,15 @@ namespace Tides.Naval {
             if(drop!=null||planting){CloseTrip(false);return;}
             if(ScrollWindow.isWindowActive()){report.gameObject.SetActive(false);lastFrame=Time.frameCount;return;}
             TripLayout();
+            // Apply the wheel relative to the prior user target, not the tracking default.
+            if(moveView!=null&&Camera.main!=null){
+                float wheel=Input.mouseScrollDelta.y;
+                if(Mathf.Abs(wheel)>.001f){
+                    float previous=tripZoom>0?tripZoom:Camera.main.orthographicSize;
+                    tripZoom=Mathf.Clamp(previous*Mathf.Pow(.84f,wheel),2.5f,Mathf.Max(80f,MapBox.width*.55f));
+                    moveView.forceZoom(tripZoom);
+                }
+            }
             if(watching>=0){
                 if(selectedAction==null||!actions.Active.Contains(selectedAction)){
                     destination=selectedAction==null?"海战结束":SeaTotals(selectedAction);
@@ -176,7 +185,7 @@ namespace Tides.Naval {
             visitTick=clock;
             if(front!=null){
                 if(!diary.Active.Contains(front)){ended=true;ReportSize();}
-                else CenterTrip();
+                else CenterTrip(false);
             }
             if(routeView){
                 shipName.text=destination;sectorLine.text="集市为发货地，房屋为收货地";

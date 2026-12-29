@@ -34,7 +34,7 @@ namespace Tides.Naval
             Metric(960,119,136,"撤离指令",r.Withdrawals.ToString(),Paper);
             PrintAt(665,209,434,33,"支援射击 "+r.Volleys+"    攻城打击 "+r.Strikes+"    武器命中 "+r.Hits,Mint,15);
             PrintAt(665,252,201,32,"最近战报",Gold,17);
-            if(Chip(882,248,210,38,"选择战场",Slate,Mint,"army:watch")){filter=1;GoDesk(28);}
+            if(Chip(882,248,210,38,"选择战场",Slate,Mint,"army:watch")){filter=4;linePage=0;GoDesk(28);}
             if(r.Log.Count==0)PrintAt(665,301,429,53,"尚无支援射击或攻城记录。",Muted,15);
             for(int i=0;i<r.Log.Count&&i<6;i++)
                 PrintAt(664,292+40*i,440,37,r.Log[i],i==0?Paper:Muted,14);

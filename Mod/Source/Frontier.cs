@@ -194,7 +194,7 @@ namespace Tides.Naval
         HashSet<long> lastZero=new HashSet<long>(),nowZero=new HashSet<long>();
         void CollectBoats()
         {
-            dying.Clear();unassigned.Clear();nowZero.Clear();
+            dying.Clear();unassigned.Clear();nowZero.Clear();residentLoad=0;
             foreach(var a in World.world.units.units_only_alive)
             {
                 if(a==null||a.asset==null||a.current_tile==null||!a.isAlive())continue;
@@ -208,7 +208,17 @@ namespace Tides.Naval
                     }
                     continue;
                 }
-                if(!a.asset.is_boat)continue;
+                if(!a.asset.is_boat){
+                    if(a.kingdom!=null&&states.TryGetValue(a.kingdom.id,out var group)){
+                        residentLoad++;
+                        if(a.is_profession_warrior)group.Troops.Add(a);
+                        if(a.city!=null){
+                            if(!group.ByCity.TryGetValue(a.city.id,out var local))group.ByCity.Add(a.city.id,local=new List<Actor>());
+                            local.Add(a);
+                        }
+                    }
+                    continue;
+                }
                 if(a.kingdom!=null&&present.Contains(a.kingdom.id))actors[a.getID()]=a;
                 else unassigned.Add(a);
             }
@@ -253,7 +263,7 @@ namespace Tides.Naval
                 Contact nearest=null;int best=int.MaxValue;
                 foreach(var b in fleet)
                 {
-                    if(b.Sea!=a.Sea||!Hostile(a.Nation,b.Nation)||b.Job==Duty.Sub&&b.Ship.Cooldown==0)continue;
+                    if(b.Sea!=a.Sea||!InsideReach(a,b.X,b.Y)||!Hostile(a.Nation,b.Nation)||b.Job==Duty.Sub&&b.Ship.Cooldown==0)continue;
                     long area;
                     bool front=zones.TryGetValue(Site.Key(b.X/Sector,b.Y/Sector),out area)&&(area==a.Nation||area==-2);
                     int score=a.Distance(b)/(front?2:1)+(b.Invasion?-1800:b.Range==0?4000:0);
@@ -267,7 +277,7 @@ namespace Tides.Naval
                     if(t==null||!t.Type.ocean||!t.isSameIsland(actors[a.Ship.Id].current_tile))t=Tile(nearest.X,nearest.Y);
                     a.Sail(t.x,t.y,"巡航截击");
                 }
-                else if(a.Group==null)foreach(var p in admiral.Ports)if(a.Sea==p.Sea&&Hostile(a.Nation,p.Nation))
+                else if(a.Group==null)foreach(var p in admiral.Ports)if(a.Sea==p.Sea&&InsideReach(a,p.X,p.Y)&&Hostile(a.Nation,p.Nation))
                 {a.Sail(p.X,p.Y,"巡航截击");break;}
             }
         }

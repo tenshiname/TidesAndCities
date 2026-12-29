@@ -165,7 +165,7 @@ namespace Tides.Naval
             {
                 stat("船体生命",actors.TryGetValue(v.Id,out var actor)&&Live(actor)?actor.getHealth()+" / "+actor.getMaxHealth():"已离队");stat("装甲模块",b.Plate.ToString());
                 stat("动力模块",b.Drive.ToString());stat("储备模块",b.Stores.ToString());
-                stat("视野",b.Vision+" 格");stat("设计造价",b.Cost+" 造船点");
+                stat("视野 / 航程",b.Vision+" / "+RangeOf(a)+" 格");stat("设计造价",b.Cost+" 造船点");
                 stat("模块槽位",Used(b)+" / "+b.Hull.Slots);stat("改装次数",v.Retrofit.ToString());
             }
             if(Chip(743,577,352,44,weapons?"查看本舰属性":"查看武备与火控",Teal,Mint))Navigate(weapons?8:9);
