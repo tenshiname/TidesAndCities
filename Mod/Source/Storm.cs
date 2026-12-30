@@ -51,24 +51,35 @@ namespace Tides.Naval
                 if(points>0)target.addCapturePoints(e.K,points);
             }
         }
-        // Redirect only troops already assaulting a hostile wall, never a
-        // passing civilian or a soldier following an unrelated order inland.
-        WorldTile BreachExit(Fort f,WorldTile from,int range2){
+        // A true breach is the default for combat reports and immediate reactions.
+        // Route planning also considers vacant straight stretches, with a small
+        // preference for an existing breach. Check both lips, not just the plan.
+        WorldTile BreachExit(Fort f,WorldTile from,int range2,bool planning=false,WorldTile other=null){
             if(f?.Cells==null||f.Terrain==null||from==null)return null;
-            WorldTile best=null;int cost=range2;
+            WorldTile best=null;int cost=int.MaxValue;
             for(int i=0;i<f.Cells.Length;i++){
-                if(!f.Breached(i))continue;
                 var c=f.Cells[i];int dx=c.X-from.x,dy=c.Y-from.y,d=dx*dx+dy*dy;
-                if(d>cost)continue;
+                if(d>range2||d>=cost)continue;
+                bool broken=f.Breached(i);int sx=0,sy=0;
+                if(!broken&&(!planning||!f.UnbuiltLane(i,out sx,out sy)))continue;
+                int score=d+(broken?0:9);
+                if(score>=cost)continue;
                 var gap=Point(f.Route[i]);
                 if(!Land(gap)||gap.hasBuilding()||!gap.isSameIsland(from))continue;
-                // Target the far lip instead of stopping outside the breach.
-                int sx=Math.Sign(f.X-c.X),sy=Math.Sign(f.Y-c.Y);
-                if(Math.Abs(f.X-c.X)>=Math.Abs(f.Y-c.Y))sy=0;else sx=0;
+                if(broken){
+                    sx=Math.Sign(f.X-c.X);sy=Math.Sign(f.Y-c.Y);
+                    if(Math.Abs(f.X-c.X)>=Math.Abs(f.Y-c.Y))sy=0;else sx=0;
+                }else{
+                    // Pick the actual inner normal on a concave curtain.
+                    if(!InsideRing(f,Tile(c.X+sx,c.Y+sy)??gap)){sx=-sx;sy=-sy;}
+                    var outer=Tile(c.X-sx,c.Y-sy);
+                    if(!Land(outer)||outer.hasBuilding()||!outer.isSameIsland(from)||InsideRing(f,outer))continue;
+                }
                 if(dx*sx+dy*sy<0&&d>9)continue;
                 var exit=Tile(c.X+sx,c.Y+sy);
-                if(!Land(exit)||exit.hasBuilding()||!exit.isSameIsland(from))continue;
-                best=exit;cost=d;
+                if(!Land(exit)||exit.hasBuilding()||!exit.isSameIsland(from)||other!=null&&D(exit,other)<49)continue;
+                if(!broken&&!InsideRing(f,exit))continue;
+                best=exit;cost=score;
             }
             return best;
         }
@@ -79,16 +90,18 @@ namespace Tides.Naval
         }
         void LandSieges()
         {
-            obsolete.Clear();
+            obsolete.Clear();frontline.Clear();
             foreach(var team in teams.Values){team.Men=0;team.Lead=team.Engineer=null;team.Screen=false;}
             if(blocking!=null)
             foreach(var e in current)if(e.Error==null&&e.War)
             {
                 foreach(var a in e.Troops)
                 {
-                    if(!Soldier(a,e.K)||spear.Contains(a.getID())||dispatched.Contains(a.getID())||Assigned(e,a)||!Land(a.current_tile))continue;
+                    if(!Soldier(a,e.K)||!Land(a.current_tile))continue;
                     var t=a.current_tile;
                     if(!wallBlocks.Contains(Site.Key(t.x>>3,t.y>>3)))continue;
+                    frontline.Add(new StepSample{Unit=a,Id=a.getID(),Side=e.K,Tile=t});
+                    if(spear.Contains(a.getID())||dispatched.Contains(a.getID())||Assigned(e,a))continue;
                     Barrier hit=null;int key=0,best=int.MaxValue;
                     for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++)
                     {

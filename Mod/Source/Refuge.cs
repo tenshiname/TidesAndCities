@@ -17,8 +17,45 @@ namespace Tides.Naval {
             if(t==null||__state==null||__state==t||sim?.blocking==null||D(__state,t)>100)return;
             if(sim.BlockPath(__instance,__state,t))PlaceBack(__instance,__state);
         }
-        bool BlockPath(Actor a,WorldTile start,WorldTile end){
-            if(a.asset==null||a.kingdom==null||a.asset.is_boat||a.asset.flying||a.asset.ignore_blocks||a.isInsideSomething())return false;
+        // Path batches may publish a changed tile between moveTo and reconciliation.
+        // Watch only the frontline sampled in the existing siege sweep. This is a
+        // one-frame check, never a teleport back to last tick's formation.
+        struct StepSample {
+            public Actor Unit;
+            public long Id;
+            public Kingdom Side;
+            public WorldTile Tile;
+        }
+        readonly List<StepSample> frontline=new List<StepSample>();
+        int correctedSteps;
+        partial void LabFrame();
+        void LateUpdate(){
+            if(blocking!=null&&frontline.Count>0&&!Config.worldLoading&&fault==null){
+                try{CheckFrontline();}
+                catch(Exception ex){
+                    frontline.Clear();
+                    UnityEngine.Debug.LogError("[Tides] movement check: "+ex);
+                }
+            }
+            LabFrame();
+        }
+        void CheckFrontline(){
+            for(int i=0;i<frontline.Count;i++){
+                var s=frontline[i];var a=s.Unit;
+                if(a==null||s.Tile==a.current_tile)continue;
+                if(!Live(a)||a.getID()!=s.Id||a.kingdom!=s.Side||a.isInsideSomething()||
+                    !Land(a.current_tile)||!Land(s.Tile)||D(s.Tile,a.current_tile)>16){
+                    frontline[i]=default;continue;
+                }
+                if(!EnemyWall(blocking,s.Side,s.Tile,out _)&&BlockPath(a,s.Tile,a.current_tile,true)){
+                    PlaceBack(a,s.Tile);correctedSteps++;
+                }else{
+                    s.Tile=a.current_tile;frontline[i]=s;
+                }
+            }
+        }
+        bool BlockPath(Actor a,WorldTile start,WorldTile end,bool foot=false){
+            if(a.asset==null||a.kingdom==null||a.asset.is_boat||a.asset.flying||(!foot&&a.asset.ignore_blocks)||a.isInsideSomething())return false;
             var map=blocking;
             int dx=end.x-start.x,dy=end.y-start.y,n=Math.Max(Math.Abs(dx),Math.Abs(dy));
             int px=start.x,py=start.y;

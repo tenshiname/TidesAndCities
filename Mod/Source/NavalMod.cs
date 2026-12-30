@@ -17,7 +17,7 @@ namespace Tides.Naval
             new HarmonyLib.Harmony("tides.cities.ledger").Patch(
                 HarmonyLib.AccessTools.Method(typeof(NameGenerator),"generateName"),
                 postfix:new HarmonyLib.HarmonyMethod(typeof(TidesRuntime),"NewName"));
-            Debug.Log("[Tides] 0.37.0");
+            Debug.Log("[Tides] 0.37.1");
         }
     }
 
@@ -108,6 +108,8 @@ namespace Tides.Naval
                     lastTime=time;fault=null;
                 }
                 if(fault!=null||Math.Floor(time/Interval)<=Math.Floor(lastTime/Interval))return;
+                // Do not overwrite a newly moved soldier's last legal step on tick frames.
+                if(blocking!=null&&frontline.Count!=0)CheckFrontline();
                 lastTime=time;clock=(int)(time/Interval);
                 CostSample(0);Tick(w);CostSample(7);
             }

@@ -166,10 +166,10 @@ namespace Tides.Naval
                 else if(Hostile(hull.Nation,a.Nation))p.Hostiles++;
             }
         }
-        WorldTile Approach(Entry foe,City town,WorldTile from,out WorldTile beyond){
+        WorldTile Approach(Entry foe,City town,WorldTile from,out WorldTile beyond,out Fort wall){
             beyond=null;
             var center=town.getTile();
-            Fort wall=null;
+            wall=null;
             foreach(var ring in foe.R.Forts)if(ring.City==town.id&&ring.Primary&&ring.Route!=null&&ring.Cells!=null&&ring.CountBuilt()>0
                     &&!InsideRing(ring,from)&&(wall==null||ring.Radius>wall.Radius))wall=ring;
             if(wall?.Doors==null||wall.Route==null||wall.Cells==null||wall.Terrain==null)return center;
@@ -209,22 +209,15 @@ namespace Tides.Naval
                 p.Sent=p.Ready=p.Reserve=0;
                 if(p.Aim==WarAim.Standby){p.Reserve=levy.Count;continue;}
                 bool march=p.Aim==WarAim.March,naval=p.Aim==WarAim.Beachhead;
-                WorldTile goal=home,beyond=null,secondGate=null;
+                WorldTile goal=home,beyond=null,secondGate=null;Fort approachWall=null;
                 if(march){
                     if(!states.TryGetValue(p.Enemy,out var foe)||home==null)continue;
                     var city=CouncilCity(foe,p.Target);if(city?.getTile()==null)continue;
-                    goal=Approach(foe,city,home,out beyond);
-                    if(levy.Count>=32&&beyond!=null&&Occupied(goal)){
-                        int gap=int.MaxValue;
-                        foreach(var f in foe.R.Forts)if(f.City==city.id&&f.Primary&&f.Route!=null&&f.Doors!=null)
-                        foreach(int index in f.Doors){
-                            if(index<0||index>=f.Route.Length)continue;
-                            var gate=Point(f.Route[index]);
-                            if(gate==null||!gate.isSameIsland(home)||D(goal,gate)<49)continue;
-                            int score=D(home,gate)+(Occupied(gate)?300:0);
-                            if(score>=gap)continue;
-                            gap=score;secondGate=gate;
-                        }
+                    goal=Approach(foe,city,home,out beyond,out approachWall);
+                    if(levy.Count>=32&&beyond!=null){
+                        // Only split off a flank if it too has a clear way through this ring.
+                        var alternate=BreachExit(approachWall,home,int.MaxValue,true,goal);
+                        if(alternate!=null&&Math.Sqrt(D(home,alternate))<=Math.Sqrt(D(home,goal))+14)secondGate=alternate;
                     }
                 }
                 if(home==null)continue;
@@ -283,8 +276,8 @@ namespace Tides.Naval
                     if(main&&p.Advancing&&beyond!=null&&t==goal){
                         if(siegeDetail.Contains(a))continue;
                         var face=secondGate!=null&&a.getID()%3==0?secondGate:goal;
-                        if(D(a.current_tile,beyond)<D(face,beyond)||D(a.current_tile,face)<=1)t=beyond;
-                        else if(face.isSameIsland(a.current_tile)){a.goTo(face);p.Sent++;continue;}
+                        if(D(a.current_tile,face)<=1||InsideRing(approachWall,a.current_tile))t=beyond;
+                        else if(face.isSameIsland(a.current_tile)){a.goTo(Through(approachWall,a.current_tile,face));p.Sent++;continue;}
                     }
                     if(Send(a,t,main&&p.Advancing?2:main?5:8)){p.Sent++;if(!main)rear++;}
                 }

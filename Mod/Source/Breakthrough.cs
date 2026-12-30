@@ -9,9 +9,24 @@ namespace Tides.Naval {
         readonly Dictionary<long,int> lastRush=new Dictionary<long,int>();
         // One coherent approach per ring; keep a reserve of orders for passing the lip.
         WorldTile Opening(Fort f,WorldTile from){
-            var key=(f,from.x>>4,from.y>>4);
+            var key=(f,from.x>>3,from.y>>3);
             if(openings.TryGetValue(key,out var way)&&(way==null||way.isSameIsland(from)))return way;
-            return openings[key]=BreachExit(f,from,int.MaxValue);
+            return openings[key]=BreachExit(f,from,int.MaxValue,true);
+        }
+        // The native pathfinder does not see mod walls. For an oblique final
+        // step align with the empty tile before aiming at the inner lip.
+        WorldTile Through(Fort f,WorldTile t,WorldTile lip){
+            int d=D(t,lip);if(d<=1||d>64)return lip;
+            int best=d;WorldTile via=lip;
+            foreach(var cell in f.Cells){
+                if(Math.Abs(cell.X-lip.x)+Math.Abs(cell.Y-lip.y)!=1)continue;
+                var p=Tile(cell.X,cell.Y);
+                if(!Land(p)||p.hasBuilding()||D(t,p)>=best||!FieldLane(t,p))continue;
+                var front=Tile(2*cell.X-lip.x,2*cell.Y-lip.y);
+                if(!Land(front)||front.hasBuilding()||InsideRing(f,front))continue;
+                via=p;best=D(t,p);
+            }
+            return via;
         }
         bool Divert(Actor a,Barrier face){
             var f=face.Fort;var t=a.current_tile;
@@ -22,7 +37,7 @@ namespace Tides.Naval {
             var way=inside?target:Opening(f,t);
             if(way==null||!way.isSameIsland(t))return false;
             if(inside&&D(t,target)<=9)return true;
-            if(!inside&&D(t,way)<=2)way=target;
+            if(!inside)way=D(t,way)<=1?target:Through(f,t,way);
             if(!spear.Add(a.getID()))return true;
             if(!lastRush.TryGetValue(a.getID(),out int issued)||clock-issued>=(a.is_moving?7:3)){
                 a.goTo(way);lastRush[a.getID()]=clock;gapOrders++;
@@ -75,14 +90,14 @@ namespace Tides.Naval {
                             if(!main&&d>100)continue;
                             if(!Fort.PressGap(a.getID(),d,main,EnemyInReach(a,3)!=null,a.getHealth(),a.getMaxHealth()))continue;
                             var lip=Opening(f,t);
-                            bool enter=InsideRing(f,t)||lip!=null&&D(t,lip)<=2;
+                            bool enter=InsideRing(f,t)||lip!=null&&D(t,lip)<=1;
                             if(!enter&&lip==null)continue;
                             long id=a.getID();spear.Add(id);
                             if(lastRush.TryGetValue(id,out int old)&&clock-old<(a.is_moving?6:d<=25?2:4))continue;
                             // At the lip give a short, concrete order through the opening.
                             // Leave wounded troops and the screen to fight the guard.
                             if(!enter&&d<=25&&a.is_moving)a.stopMovement();
-                            a.goTo(enter?goal:lip);lastRush[id]=clock;left--;gapOrders++;
+                            a.goTo(enter?goal:Through(f,t,lip));lastRush[id]=clock;left--;gapOrders++;
                         }
                     }
                     // Adjacent cells of the same breach share the same recruitment area.

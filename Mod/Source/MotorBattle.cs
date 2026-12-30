@@ -91,7 +91,7 @@ namespace Tides.Naval
             var city=CouncilCity(enemy,p.Target);var t=Tile(v.X,v.Y);
             if(t==null||city?.getTile()==null||!city.getTile().isSameIsland(t))return null;
             foreach(var f in enemy.R.Forts)if(f.City==city.id&&f.Primary&&f.Cells!=null&&f.CountBuilt()>0&&
-                !InsideRing(f,t)&&Opening(f,t)==null)return Approach(enemy,city,t,out _);
+                !InsideRing(f,t)&&Opening(f,t)==null)return Approach(enemy,city,t,out _,out _);
             return null;
         }
         void DriveEngine(Entry e,Actor driver,Rig v){

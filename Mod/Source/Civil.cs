@@ -222,7 +222,7 @@ namespace Tides.Naval
         {
             lots.Clear();managedSites.Clear();mounted.Clear();dispatched.Clear();
             ResetForestry();
-            trenches=null;lock(crossings)crossings.Clear();blocking=null;assaultCount=breachCount=0;
+            frontline.Clear();correctedSteps=0;trenches=null;lock(crossings)crossings.Clear();blocking=null;assaultCount=breachCount=0;
             lock(impacts)impacts.Clear();
         }
         partial void TraceStep(Actor actor,WorldTile next);

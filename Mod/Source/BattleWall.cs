@@ -79,14 +79,26 @@ namespace Tides.Naval
             if(remainder>=2){half++;remainder=0;}
             return half;
         }
-        // A hole is a previously commissioned tile, never a drawing or an
-        // unbuilt section. A paid replacement is not an open order to advance.
         // Keep every third file in contact with the defenders. The other two
         // must not stop just because the defenders can be seen across a gap.
         public static bool PressGap(long id,int distance2,bool objective,bool engaged,int health,int max){
             if(distance2>(objective?484:100)||health<=0)return false;
             return !engaged||distance2<=25&&id%3!=0&&health*3L>=max;
         }
+        // An unbuilt frontage is a potential route, NOT a breach or a repair job.
+        // Pending construction and corners do not provide a reliable passage.
+        public bool UnbuiltLane(int i,out int nx,out int ny){
+            nx=ny=0;
+            if(Cells==null||Cells.Length<4||Terrain==null||Stones==null||
+                i<0||i>=Cells.Length||!Terrain[i]||Stones[i]!=0)return false;
+            int n=Cells.Length;var c=Cells[i];
+            if(c.Part==Job||Tier[c.Part]!=0||Hp[c.Part]!=0)return false;
+            var a=Cells[(i+n-1)%n];var b=Cells[(i+1)%n];
+            if(a.X==c.X&&b.X==c.X&&Math.Abs(a.Y-c.Y)==1&&a.Y+b.Y==2*c.Y)nx=1;
+            if(a.Y==c.Y&&b.Y==c.Y&&Math.Abs(a.X-c.X)==1&&a.X+b.X==2*c.X)ny=1;
+            return nx+ny==1;
+        }
+        // Only commissioned tiles count towards battle damage.
         public bool Breached(int i){
             if(Cells==null||i<0||i>=Cells.Length||!Terrain[i])return false;
             int part=Cells[i].Part;
