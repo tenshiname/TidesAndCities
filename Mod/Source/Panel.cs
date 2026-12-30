@@ -39,6 +39,7 @@ namespace Tides.Naval
         {
             if(page==7){overlay=!overlay;return;}
             if(page==12){actionPage=0;showLedger=focusWar>=0;}
+            if(page!=28)filedTitle=null;
             section=page;operations=page==6;heritagePage=page==2;industry=page==3;
             if(page<5)viewShip=-1;
             dirty=true;
@@ -73,7 +74,10 @@ namespace Tides.Naval
             PrintAt(global?88:124,5,global?218:146,40,section==30?"世界地图册":section>=28&&section<=29?"世界纪事":global?"世界海军":e==null?"竹取的worldbox":e.Name,Paper,16,true);
             for(int i=0;i<DeskMap.Main.Length;i++){
                 int dest=DeskMap.Main[i];
-                if(Tab(313+i*96,4,92,DeskMap.Labels[i],mainArt[i],DeskMap.Group(section)==i,"main:"+dest))GoDesk(dest);
+                if(Tab(313+i*96,4,92,DeskMap.Labels[i],mainArt[i],DeskMap.Group(section)==i,"main:"+dest)){
+                    if(dest==28){filedTitle=null;filter=0;}
+                    GoDesk(dest);
+                }
             }
             if(Chip(1082,4,38,42,"?",Slate,Gold,"guide"))GoDesk(29);
             Block(new Rect(18,52,1100,2),Ink);

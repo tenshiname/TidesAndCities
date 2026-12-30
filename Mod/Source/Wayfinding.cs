@@ -46,6 +46,7 @@ namespace Tides.Naval {
             if(section==5&&viewShip<0){draft=b.Plan;hullIndex=b.Hull;navyOwner=owner;}
         }
         void BackOne(){
+            if(section==28&&filedTitle!=null){filedTitle=null;dirty=true;return;}
             if(trail.Count==0){ScrollWindow.getCurrentWindow()?.clickBack();return;}
             int last=trail.Count-1;var b=trail[last];trail.RemoveAt(last);RestorePage(b);
         }
@@ -70,7 +71,7 @@ namespace Tides.Naval {
             if(key=="home:atlas")return "切换地图图层";
             if(key!=null&&key.StartsWith("layer:")&&int.TryParse(key.Substring(6),out int kind))return layerNote[kind];
             if(key=="desk:back")return trail.Count==0?"关闭档案":"返回上页";
-            if(key=="city:locate")return "定位城市，返回还原镜头";
+            if(key=="city:locate")return "定位城市，回原位可还原镜头";
             if(key=="city:prev"||key=="city:next")return "切换城市";
             if(key=="trade:map")return "虚线连接交易双方";
             if(key=="production:detail")return "收支与库存";

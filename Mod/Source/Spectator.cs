@@ -39,7 +39,7 @@ namespace Tides.Naval
             t.gameObject.AddComponent<Image>().color=Ink;
             var bar=Child(t,"Fill");bar.pivot=bar.anchorMin=bar.anchorMax=new Vector2(0,.5f);bar.anchoredPosition=Vector2.zero;
             gauge=bar.gameObject.AddComponent<Image>();
-            string[] labels={"换舰","收起","返回","留在此处"};
+            string[] labels={"换舰","收起","返回","回原位"};
             for(int i=0;i<4;i++)
             {
                 int action=i;
@@ -57,10 +57,12 @@ namespace Tides.Naval
             Actor actor;
             return actors.TryGetValue(a.Ship.Id,out actor)&&Live(actor);
         }
+        float switchAfter;
         void Spectate(Engagement battle,Contact a)
         {
             if(!featured.Contains(battle))featured.Add(battle);
             StartTrip();front=null;ended=false;visitTick=-1;
+            switchAfter=Time.unscaledTime+3.5f;
             selectedAction=battle;watching=a.Ship.Id;reportTick=-1;lastFrame=Time.frameCount;
             ReportSize();Follow(watching);
         }
@@ -121,7 +123,7 @@ namespace Tides.Naval
             Actor actor;
             var a=Tracked(watching);
             if(selectedAction==null||!actions.Active.Contains(selectedAction)||drop!=null){HideReport();return;}
-            if(!selectedAction.Includes(a)||!actors.TryGetValue(watching,out actor)||!Live(actor)){NextShip();return;}
+            if(!selectedAction.Includes(a)||!actors.TryGetValue(watching,out actor)||!Live(actor)){if(Time.unscaledTime>=switchAfter)NextShip();return;}
             if(Time.frameCount-lastFrame>4&&!MoveCamera.isCameraFollowingUnit(actor)){CloseTrip(false);return;}
             if(report==null)MakeReport();
             if(!report.gameObject.activeSelf)report.gameObject.SetActive(true);

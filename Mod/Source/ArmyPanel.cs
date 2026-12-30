@@ -10,7 +10,7 @@ namespace Tides.Naval
             var r=e.Army;int age=r.Age;
             Emblem(29,7,42,4);
             PrintAt(82,7,348,39,"陆军编制   ·   "+Knowledge.Ages[age-1],Gold,20);
-            PrintAt(363,7,175,39,"载具 "+e.R.Motors.Count,Paper,16);
+            PrintAt(389,7,153,39,"载具  "+e.R.Motors.Count,Paper,16);
             Block(new Rect(18,58,614,492),Sea);
             PrintAt(39,73,315,33,"可战兵力    "+r.Total+" 人",Gold,19);
             PrintAt(392,73,215,33,e.War?"作战中":"和平时期",e.War?Gold:Mint,16,true);
@@ -28,7 +28,13 @@ namespace Tides.Naval
                 Meter(317,y+46,267,r.Counts[i],r.Total,Mint);
             }
             Block(new Rect(646,58,472,492),Sea);
-            PrintAt(666,73,420,33,"战场协同   ·   本次读档",Gold,18);
+            var battle=MainBattle(e.R.Owner);
+            var wing=battle==null?null:battle.A==e.R.Owner?battle.Left:battle.Right;
+            if(wing==null)PrintAt(666,73,420,33,"战场协同   ·   本次读档",Gold,18);
+            else{
+                PrintAt(666,73,244,33,wing.Label+"   士气 "+wing.Morale,Gold,18);
+                Meter(913,84,178,wing.Morale,100,wing.Morale<35?Color.red:Mint);
+            }
             Metric(664,119,136,"掩护调动",r.Guards.ToString(),Paper);
             Metric(812,119,136,"侧翼调动",r.Flanks.ToString(),Paper);
             Metric(960,119,136,"撤离指令",r.Withdrawals.ToString(),Paper);
@@ -39,8 +45,9 @@ namespace Tides.Naval
             for(int i=0;i<r.Log.Count&&i<6;i++)
                 PrintAt(664,292+40*i,440,37,r.Log[i],i==0?Paper:Muted,14);
             Block(new Rect(18,564,1100,76),Sea);
-            string train=age<3?"尚无攻城器械":FieldDoctrine.Machine(FieldDoctrine.Machine(age,true,false));
+            string train=age<3?"尚无攻城器械":Rig.Names[(int)Rig.BatteryAt(age)];
             string title=focus?a.getName()+"  ·  "+FieldDoctrine.Kit(age,selectedArm)+"    生命 "+a.getHealth()+"/"+a.getMaxHealth():"装备随工艺、组织与城防科技更新";
+            if(focus&&Issued(a)>0)title+="    配发 "+KitName(Issued(a));
             if(focus&&mounted.TryGetValue(armyFocus,out var vehicle))
                 title=a.getName()+" · "+vehicle.Name()+"   耐久 "+vehicle.HP+"/"+vehicle.Life()+"    "+vehicle.Status;
             PrintAt(39,570,1048,28,title,Gold,16);
@@ -50,13 +57,16 @@ namespace Tides.Naval
             foreach(var p in fieldFire){
                 if(!bounds.Contains(new Vector2(p[0],p[1]))&&!bounds.Contains(new Vector2(p[2],p[3])))continue;
                 bool powder=p[4]>=6;
-                float u=t*(powder?3.1f:1.8f);
+                bool beam=p[4]>=10;
+                float u=t*(beam?4f:powder?3.1f:1.8f);
+                if(powder&&!beam&&t<.54f)
+                    Dot(p[0]+.5f+.41f*t,p[1]+1.1f+t,.26f+t*.59f,new Color(.83f,.81f,.72f,.46f-.82f*t));
                 if(u<1){
-                    if(powder&&t<.14f)Dot(p[0]+.5f,p[1]+.9f,.45f,Gold);
-                    for(int i=0;i<4;i++){
-                        float v=Math.Max(0,u-.03f*i);
+                    if(powder&&t<.14f)Dot(p[0]+.5f,p[1]+.9f,.55f,beam?spray:Gold);
+                    for(int i=0;i<(beam?8:4);i++){
+                        float v=Math.Max(0,u-(beam?.07f:.03f)*i);
                         Dot(Mathf.Lerp(p[0],p[2],v)+.5f,Mathf.Lerp(p[1],p[3],v)+.85f+(powder?0:6*v*(1-v)),
-                            .19f-i*.028f,p[4]>=10?spray:powder?Gold:Paper);
+                            beam?.23f-i*.021f:.19f-i*.028f,beam?(i==0?Paper:spray):powder?Gold:Paper);
                     }
                 }else if(u<1.4f)Burst(p[2]+.5f,p[3]+.65f,(u-1)*2.5f,false,false,false);
             }

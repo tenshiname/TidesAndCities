@@ -38,7 +38,7 @@ namespace Tides.Naval
         }
         public Heritage Arts;
         public bool Has(Art art){return Arts!=null&&Arts.Has(art);}
-        public Duty Job {get{return Passengers?Duty.Transport:Plan.Hull.Duty;}}
+        public Duty Job {get{return Passengers||LandingRun?Duty.Transport:Plan.Hull.Duty;}}
         public int Distance(Contact b){int x=X-b.X,y=Y-b.Y;return x*x+y*y;}
         public void Sail(int x,int y,string action)
         {

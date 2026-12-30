@@ -63,6 +63,9 @@ namespace Tides.Naval
             foreach(var e in current)if(e.Error==null)
             {
                 var r=e.R;
+                if(r.Expedition==null&&e.Ports.Count>0&&e.Troops.Count>1&&e.K.capital!=null&&
+                    (r.Tick+r.Owner)%37==0&&(!e.War||r.Council.Aim==WarAim.Standby||r.Council.Aim==WarAim.Regroup))
+                    Recall(e,e.K.capital,null,true);
                 CountScreen(e,r.Expedition==null?null:Tracked(r.Expedition.Transport));
                 if(r.Expedition!=null&&r.Expedition.Stage!=BeachStage.Assault)
                 {
@@ -100,6 +103,11 @@ namespace Tides.Naval
                     var center=town.getTile();if(center==null)continue;
                     bool same=center.isSameIsland(home);
                     if(same&&D(home,center)<24*24)continue;
+                    if(!same){
+                        bool baseOnShore=false;
+                        foreach(var outpost in e.K.cities)if(outpost.getTile()?.isSameIsland(center)==true){baseOnShore=true;break;}
+                        if(!Landing.CanLand(size,town.countWarriors(),e.Army.Age-foe.Army.Age,baseOnShore))continue;
+                    }
                     WorldTile beach,water;
                     if(!FindBeach(town,center,pier,24,false,same,out beach,out water,out score)||!InsideReach(c,water.x,water.y))continue;
                     if(r.Council.Avoid==town.id&&r.Tick<r.Council.AvoidUntil)continue;

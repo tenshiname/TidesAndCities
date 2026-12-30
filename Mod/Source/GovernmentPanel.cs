@@ -46,7 +46,7 @@ namespace Tides.Naval
             PrintAt(38,501,1050,32,TownName(e,t.City)+"   ·   "+local.Reason+"       "+loyalty,Gold,17);
             PrintAt(38,542,1052,30,"本期援粮 "+local.Grain+" 份     救济金 "+local.Grant+"     建设拨款 "+(local.Funded?1:0)+"     军需拨款 "+local.Supply+
                 "      "+(WorldLawLibrary.world_law_rebellions.isEnabled()?"叛乱由原版判定":"世界法则已关闭叛乱"),Paper,16);
-            PrintAt(38,589,1052,32,"只上缴城市结余，不另扣居民的钱。战乱、灾荒、交通中断和易主休养期免缴。行政负担随版图扩大而增加。",Muted,15);
+            PrintAt(38,589,1052,32,e.R.Succession??e.R.Founding??"分裂由原版判定。此处列出上期忠诚与治理影响，首都不受地方忠诚惩罚。",Muted,15);
         }
     }
 }

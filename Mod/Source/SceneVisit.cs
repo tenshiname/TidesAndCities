@@ -61,7 +61,7 @@ namespace Tides.Naval {
             var cam=Camera.main;if(cam==null)return;
             if(moveView==null)moveView=UnityEngine.Object.FindObjectOfType<MoveCamera>();
             returnPoint=cam.transform.position;returnZoom=cam.orthographicSize;
-            tripZoom=0;onTrip=true;smallReport=otherSide=ended=false;
+            filedTitle=null;glide=false;tripZoom=0;onTrip=true;smallReport=otherSide=ended=false;
             if(report==null)MakeReport();
             ReportSize();
         }
@@ -83,13 +83,17 @@ namespace Tides.Naval {
             for(int i=0;i<4;i++)((RectTransform)tripNames[i].transform.parent).anchoredPosition=new Vector2((i-1.5f)*108,smallReport?0:-72);
             tripNames[0].text=ended?"看战报":front!=null?(front.Siege?"看城心":"换一方"):watching>=0?"换舰":"再定位";
             tripNames[1].text=smallReport?"展开":"收起";
-            tripNames[2].text="返回";tripNames[3].text="留在此处";
+            tripNames[2].text="返回";tripNames[3].text="回原位";
         }
         void TripButton(int n){
             if(!onTrip)return;
-            if(n>=2){CloseTrip(n==2);return;}
+            if(n>=2){CloseTrip(n==3);return;}
             if(n==1){smallReport=!smallReport;ReportSize();return;}
-            if(ended){CloseTrip(false);OpenArchive(28);return;}
+            if(ended){
+                if(front!=null)FileReport(FrontName(front),Totals(front),front.First,front.Last,front.X,front.Y,front.Id);
+                else if(filedTitle==null)FileReport("海战战报",destination,clock,clock,visitX,visitY,0);
+                CloseTrip(false);OpenArchive(28);return;
+            }
             if(watching>=0){NextShip();return;}
             otherSide=!otherSide;
             if(front!=null&&front.Siege)tripNames[0].text=otherSide?"看破口":"看城心";
@@ -105,7 +109,16 @@ namespace Tides.Naval {
                     if(Live(person)){x=person.current_tile.x;y=person.current_tile.y;}
                 }
             }
-            MoveCamera.clearFocusUnitOnly();
+            if(!resetScale&&Camera.main!=null){
+                var pos=Camera.main.transform.position;
+                var next=new Vector3(x+.5f,y+.5f,pos.z);
+                float d=Vector3.Distance(pos,next);
+                if(d>Mathf.Max(2f,Camera.main.orthographicSize*.28f)&&Time.unscaledTime>=holdView){
+                    glideTo=next;glide=true;holdView=Time.unscaledTime+1.8f;
+                }
+                return;
+            }
+            glide=false;holdView=Time.unscaledTime+2;MoveCamera.clearFocusUnitOnly();
             if(Camera.main!=null){
                 var cam=Camera.main;
                 cam.transform.position=new Vector3(x+.5f,y+.5f,cam.transform.position.z);
@@ -161,11 +174,17 @@ namespace Tides.Naval {
             report.localScale=Vector3.one*layout.Scale;
             report.anchoredPosition=new Vector2(-layout.Right,-layout.Top);
         }
+        bool glide;float holdView;Vector3 glideTo;
         void VisitUpdate(){
             if(!onTrip)return;
             if(drop!=null||planting){CloseTrip(false);return;}
             if(ScrollWindow.isWindowActive()){report.gameObject.SetActive(false);lastFrame=Time.frameCount;return;}
             TripLayout();
+            if(glide&&front!=null&&!ended&&Camera.main!=null){
+                var cam=Camera.main;var pos=cam.transform.position;
+                cam.transform.position=Vector3.MoveTowards(pos,glideTo,Mathf.Max(6,cam.orthographicSize)*Time.unscaledDeltaTime);
+                if(Vector3.Distance(cam.transform.position,glideTo)<.1f)glide=false;
+            }
             // Apply the wheel relative to the prior user target, not the tracking default.
             if(moveView!=null&&Camera.main!=null){
                 float wheel=Input.mouseScrollDelta.y;
@@ -178,7 +197,9 @@ namespace Tides.Naval {
             if(watching>=0){
                 if(selectedAction==null||!actions.Active.Contains(selectedAction)){
                     destination=selectedAction==null?"海战结束":SeaTotals(selectedAction);
-                    watching=-1;selectedAction=null;ended=true;ReportSize();
+                    if(selectedAction!=null)FileReport("海战 #"+selectedAction.Id,destination,selectedAction.Last,clock,
+                        selectedAction.X,selectedAction.Y,-selectedAction.Id);
+                    watching=-1;selectedAction=null;ended=true;MoveCamera.clearFocusUnitOnly();ReportSize();
                 }else{RefreshReport();return;}
             }
             if(visitTick==clock)return;
@@ -194,7 +215,7 @@ namespace Tides.Naval {
             }
             shipName.text=destination;sectorLine.text=ended?"交锋结束 · 战报已归档":front!=null?front.Stage+"  ·  第 "+(clock-front.First+1)+" 轮":"地图位置  "+visitX+", "+visitY;
             gauge.rectTransform.sizeDelta=new Vector2(412,6);gauge.color=ended?Gold:Mint;
-            battleLine.text=front==null?"返回：恢复原镜头和缩放\n留在此处：结束查看":Totals(front)+"\n"+(front.Siege?"城墙损失 "+front.Damage+" 结构":"当前视角 · "+SideName(otherSide?front.B:front.A));
+            battleLine.text=front==null?"返回：留在现场\n回原位：恢复原镜头":Totals(front)+"\n"+(front.Siege?"城墙损失 "+front.Damage+" 结构":"当前视角 · "+SideName(otherSide?front.B:front.A));
         }
     }
 }

@@ -67,12 +67,14 @@ namespace Tides.Naval
             desk.localScale=Vector3.one*.38f;
             desk.anchoredPosition=new Vector2(0,-2);
             var tab=PowerButtonCreator.GetTab(PowerTabNames.Kingdoms);
-            foreach(int index in new[]{0,1,5,6,11,12,30,31})
+            // Country, settlement, study / land, fleet / events, layers / intervention.
+            // Use the same icons as the archive instead of repeating four naval pages.
+            foreach(int index in new[]{0,19,1,17,6,28,30,31})
             {
                 string id="tides_tool_"+index;
-                LM.AddToCurrentLocale(id,"竹取 · "+pages[index]);
-                LM.AddToCurrentLocale(id+"_description",index==30?"切换七种地图图层":index==31?"选择目标国与入侵地点":tips[index]);
-                var button=PowerButtonCreator.CreateSimpleButton(id,()=>OpenArchive(index),Badge(index==30?20:index==31?21:index==11?10:index),tab.transform);
+                LM.AddToCurrentLocale(id,"竹取 · "+(index==19?"城市":index==17?"防务":pages[index]));
+                LM.AddToCurrentLocale(id+"_description",index==30?"切换七种地图图层":index==31?"选择目标国与入侵地点":index==19?"城市演进、居民与地方治理":index==17?"战略、城防、陆军、载具和补给":index==28?"陆战、海战与历次战报":tips[index]);
+                var button=PowerButtonCreator.CreateSimpleButton(id,()=>OpenArchive(index),Badge(index==30?20:index==31?21:index==28?17:LinkArt(index)),tab.transform);
                 var before=tab.transform.Find("city_select");
                 if(before!=null)button.transform.SetSiblingIndex(before.GetSiblingIndex());
                 powers[index]=button;
@@ -108,6 +110,7 @@ namespace Tides.Naval
                 }
                 if(strongest>=0)CountryAt(strongest);
             }
+            if(page==28&&filedTitle==null)linePage=0;
             var a=SelectedUnit.unit;
             if(Live(a)&&Tracked(a.getID())!=null&&page==6)InspectShip(a.getID(),page);
             else {if(page==12)focusWar=-1;Navigate(page==5?10:page);}

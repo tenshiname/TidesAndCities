@@ -3,7 +3,28 @@ using life.taxi;
 namespace Tides.Naval {
     public sealed partial class TidesRuntime {
         // Use free transports only. Troops walk to an actual beach, embark and sail.
-        bool Recall(Entry e,City danger,Landing old){
+        bool HoldsShore(Entry e,WorldTile t){
+            foreach(var city in e.K.cities)if(city.getTile()!=null&&t.isSameIsland(city.getTile()))return true;
+            return false;
+        }
+        // A return convoy may retrieve stranded troops beyond today's frontier.
+        // This exception never supplies a target for new attacks or diplomacy.
+        bool RescueSite(Entry e,Actor a,WorldTile sea,out WorldTile shore,out WorldTile water){
+            shore=water=null;
+            var start=a.current_tile;
+            for(int r=0;r<=46;r++)for(int u=-r;u<=r;u++)for(int side=0;side<4;side++){
+                var t=Tile(start.x+(side<2?u:side==2?-r:r),start.y+(side<2?side==0?-r:r:u));
+                if(!Land(t)||t.hasBuilding()||!start.isSameIsland(t)||Occupied(t))continue;
+                if(t.zone_city!=null&&previousCities.TryGetValue(t.zone_city.id,out long lord)&&Hostile(e.K.id,lord))continue;
+                for(int j=0;j<4;j++){
+                    var q=Tile(t.x+(j==0?-1:j==1?1:0),t.y+(j==2?-1:j==3?1:0));
+                    if(q==null||!q.Type.ocean||!q.isSameIsland(sea))continue;
+                    shore=t;water=q;return true;
+                }
+            }
+            return false;
+        }
+        bool Recall(Entry e,City danger,Landing old,bool rescue=false){
             var capital=danger?.getTile();if(capital==null)return false;
             var r=e.R;int now=r.Tick;
             if(old!=null&&(old.Stage==BeachStage.Return||old.Pickup))return true;
@@ -15,11 +36,13 @@ namespace Tides.Naval {
             }
             int local=0,abroad=0;
             foreach(var a in e.Troops)if(Soldier(a,e.K)){
-                if(a.current_tile.isSameIsland(capital))local++;else abroad++;
+                if(a.current_tile.isSameIsland(capital)||rescue&&HoldsShore(e,a.current_tile))local++;else abroad++;
             }
-            if(abroad<2||local>abroad*2&&local>=24&&old==null)return false;
-            foreach(var c in fleet){
-                if(c.Nation!=r.Owner||c.Job!=Duty.Transport||c.Passengers||c.Life<35||c.Ship.Retreat||
+            if(abroad<2||!rescue&&local>abroad*2&&local>=24&&old==null)return false;
+            // Prefer a real troopship. A healthy naval hull built on the
+            // native transport chassis can stand down its guns for a relief run.
+            for(int levy=0;levy<2;levy++)foreach(var c in fleet){
+                if(c.Nation!=r.Owner||(c.Job==Duty.Transport)!=(levy==0)||c.Passengers||c.Life<(levy==0?35:65)||c.Ship.Retreat||
                     !actors.TryGetValue(c.Ship.Id,out var ship)||!Live(ship)||!ship.asset.id.StartsWith("boat_transport"))continue;
                 var boat=ship.getSimpleComponent<Boat>();
                 if(boat==null||Booking.GetValue(boat)!=null)continue;
@@ -38,10 +61,9 @@ namespace Tides.Naval {
                 if(!usable){
                     shore=pickup=null;int attempts=0;
                     foreach(var a in e.Troops){
-                        if(!Soldier(a,e.K)||a.current_tile.isSameIsland(capital)||a.current_tile.zone_city==null)continue;
+                        if(!Soldier(a,e.K)||a.current_tile.isSameIsland(capital)||HoldsShore(e,a.current_tile)||Assigned(e,a))continue;
                         if(++attempts>5)break;
-                        if(!FindBeach(a.current_tile.zone_city,a.current_tile,ship.current_tile,24,true,false,out var ground,out var water,out _)||
-                            !InsideReach(c,water.x,water.y))continue;
+                        if(!RescueSite(e,a,ship.current_tile,out var ground,out var water))continue;
                         shore=ground;pickup=water;break;
                     }
                 }
@@ -55,7 +77,7 @@ namespace Tides.Naval {
                     lift.Soldiers.Add(soldier.getID());if(lift.Soldiers.Count==12)break;
                 }
                 if(lift.Soldiers.Count<2)continue;
-                r.Expedition=lift;Signal(e,"征调运输舰 · 接回 "+lift.Soldiers.Count+" 人");
+                r.Expedition=lift;c.LandingRun=true;Signal(e,"征调运输舰 · 接回 "+lift.Soldiers.Count+" 人");
                 return true;
             }
             return false;
@@ -63,21 +85,27 @@ namespace Tides.Naval {
         void Evacuate(Entry e,Landing op,Contact c,Actor ship,Boat boat,int aboard){
             int now=e.R.Tick;
             var ground=Point(op.Beach);var water=Point(op.SeaGate);
-            if(aboard==0&&(now-op.Start>160||!Land(ground)||ground.hasBuilding()||water==null||!water.Type.ocean||
+            if(aboard==0&&(now-op.Start>Math.Max(160,Span/2)||!Land(ground)||ground.hasBuilding()||water==null||!water.Type.ocean||
                     !water.isSameIsland(ship.current_tile)||c.Life<25)){
                 FinishInvasion(e,op,"接应受阻 · 改派航线");return;
             }
             int distance=water==null?0:D(ship.current_tile,water);
             c.Ship.Task="接应海外部队";
             if(aboard==0&&distance>4&&(!ship.is_moving||now%10==0))ship.goTo(water);
-            readyToBoard.Clear();
+            readyToBoard.Clear();int waiting=0;
             if(aboard==0)foreach(long id in op.Soldiers){
                 var a=World.world.units.get(id);
-                if(!Soldier(a,e.K)||TaxiManager.getRequestForActor(a)!=null)continue;
+                if(!Soldier(a,e.K)||TaxiManager.getRequestForActor(a)!=null||!a.current_tile.isSameIsland(ground))continue;
+                waiting++;
                 if(D(a.current_tile,ground)>6){if(!a.is_moving||now%6==0)a.goTo(ground);}
                 else if(distance<=4&&D(ship.current_tile,a.current_tile)<=12)readyToBoard.Add(a);
             }
-            if(aboard==0&&readyToBoard.Count<Math.Min(op.Soldiers.Count,5)&&
+            // Native ferries can beat us to a beach. Do not order a soldier
+            // already back home to walk overseas or keep sailing to an empty quay.
+            if(aboard==0&&waiting==0&&now-op.Start>6){
+                ship.stopMovement();FinishInvasion(e,op,"接应地点已无人等待");return;
+            }
+            if(aboard==0&&readyToBoard.Count<Math.Min(waiting,5)&&
                 (now-op.Start<18||readyToBoard.Count==0))return;
             ship.stopMovement();
             foreach(var a in readyToBoard)Board(a,boat);

@@ -92,6 +92,19 @@ namespace Tides.Naval
                 bool breach=m.Life<=0;
                 float u=m.Age/(breach?1.1f:.72f);
                 if(u<1){
+                    // First a low roll of dust along the fallen curtain, then a
+                    // lighter plume above it. World effects only, never the HUD.
+                    if(breach&&scale>=3){
+                        float v=Mathf.Sqrt(u);
+                        for(int n=-3;n<=3;n++){
+                            float side=Mathf.Sin(m.Key%23+n*5.31f);
+                            var dust=new Color(.77f+.10f*side,.65f+.09f*side,.49f+.08f*side,.76f*(1-u));
+                            var foot=p+new Vector2(n*v*1.14f,-.6f+v*(1+side*.55f));
+                            Stroke(foot,1.24f+v,.6f+v*.5f,0,dust,3);
+                            dust.a*=.67f;dust.r+=.11f;dust.g+=.14f;dust.b+=.17f;
+                            Stroke(foot+new Vector2(u*.75f,v*(1.4f+side)),.66f+v,.56f+v*.59f,0,dust,3);
+                        }
+                    }
                     if(u<.22f)Stroke(p,k*(breach?2:1),k*.56f,25,Gold,4);
                     for(int i=0;i<(breach?14:6);i++){
                         float spread=(breach?3.8f:1.7f)*u;

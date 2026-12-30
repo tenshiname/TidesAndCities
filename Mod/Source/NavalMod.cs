@@ -17,7 +17,7 @@ namespace Tides.Naval
             new HarmonyLib.Harmony("tides.cities.ledger").Patch(
                 HarmonyLib.AccessTools.Method(typeof(NameGenerator),"generateName"),
                 postfix:new HarmonyLib.HarmonyMethod(typeof(TidesRuntime),"NewName"));
-            Debug.Log("[Tides] 0.35.0");
+            Debug.Log("[Tides] 0.37.0");
         }
     }
 
@@ -31,6 +31,8 @@ namespace Tides.Naval
             public object Data;
             public bool War;
             public bool UnderRaid;
+            public ulong Opponents;
+            public HashSet<Kingdom> EnemyCache;
             public long Culture,Hub;
             public int Development;
             public readonly List<Actor> Defenders=new List<Actor>();
@@ -102,12 +104,12 @@ namespace Tides.Naval
                     ResetWalls();ClearPaint();HideScene();admiral.Reset();waters.Clear();ResetArchive();
                     admiral.Fire.Water=(x,y)=>{var t=Tile(x,y);return t!=null&&t.Type.ocean;};
                     states.Clear();ResetTrade();density.Clear();current.Clear();actors.Clear();fleet.Clear();harbours.Clear();marks.Clear();
-                    refreshRoutes=-1;envoyRoutes.Clear();supplyPorts.Clear();RepairTransportIds(w);ReadNames(w);
+                    refreshRoutes=-1;portValues.Clear();envoyRoutes.Clear();supplyPorts.Clear();RepairTransportIds(w);ReadNames(w);
                     lastTime=time;fault=null;
                 }
                 if(fault!=null||Math.Floor(time/Interval)<=Math.Floor(lastTime/Interval))return;
                 lastTime=time;clock=(int)(time/Interval);
-                Tick(w);
+                CostSample(0);Tick(w);CostSample(7);
             }
             catch(Exception ex)
             {
@@ -116,6 +118,7 @@ namespace Tides.Naval
                 fault=ex.GetType().Name+" "+ex.Message;
             }
         }
+        partial void CostSample(int phase);
         void Tick(MapBox w)
         {
             if(DockField==null||BoatsField==null)throw new MissingFieldException("WorldBox 0.51.2 dock/boat API");
@@ -181,27 +184,31 @@ namespace Tides.Naval
             CollectBoats();
             expired.Clear();foreach(long id in states.Keys)if(!present.Contains(id))expired.Add(id);
             foreach(long id in expired)states.Remove(id);
-            ReadStonework();
+            CostSample(1);ReadStonework();
+            openings.Clear();spear.Clear();
+            if(clock%120==0)lastRush.Clear();
             ResolveAssaults();
-            CheckFelling();
+            CheckFelling();CostSample(2);
             foreach(var e in current)
             {
                 if(e.Error!=null)continue;
-                e.War=false;
-                foreach(var other in current)if(Hostile(e.K.id,other.K.id)){e.War=true;break;}
+                e.Opponents=0;
+                foreach(var other in current)if(Hostile(e.K.id,other.K.id))e.Opponents|=1UL<<(int)(other.K.id&63);
+                e.War=e.Opponents!=0;
                 var r=e.R;
                 if(!r.Manual)r.Doctrine=0;
                 if(e.Culture>=0)r.Exchange(cultures[e.Culture]);
                 int food=e.K.countTotalFood(),pop=e.K.getPopulationPeople();
+                r.Scholarship=Scholarship(e,pop);
                 r.Develop(e.Ports.Count>0,e.War,food==0,pop);
                 r.Govern(food==0,e.War,e.Ports.Count>0,e.Ports.Count,food,pop);
                 PrepareTowns(e);
                 Civil(e);
                 SurveyResidents(e);
-                StockCities(e,food,pop);
+                StockCities(e,food,pop);Outfit(e);
                 Shipyard(e);
             }
-            IndexWalls();
+            CostSample(3);IndexWalls();
             waters.Clear();admiral.Ports.Clear();
             foreach(var kv in actors)if(kv.Value?.kingdom!=null&&states.TryGetValue(kv.Value.kingdom.id,out var country))country.Hulls.Add(kv);
             foreach(var e in current)if(e.Error==null)Muster(e);
@@ -217,7 +224,7 @@ namespace Tides.Naval
             }
             ChartRoutes();RunTrade();
             admiral.SectorContact=ReportedSector;
-            ReadyArmy();
+            CostSample(4);ReadyArmy();
             MountForces();
             GuardCurtains();
             Confer();
@@ -225,6 +232,7 @@ namespace Tides.Naval
             Fleet.Step(fleet,Hostile,clock,Math.Abs(clock/24%6),admiral);
             DirectLandings();
             BeginActions();
+            PunchThrough();BattleLines();InterceptField();
             LandSieges();
             Dispatch();
             FeedColumns();
@@ -234,7 +242,7 @@ namespace Tides.Naval
             MotorActions();
             FieldOrders();Shelter();
             RetireMotors();
-            WriteStonework();
+            CostSample(5);WriteStonework();
             ReportCombat();
             PublishShips();
             stations.Clear();wake.Clear();
@@ -245,7 +253,7 @@ namespace Tides.Naval
             CleanLedger();
             UpdateSeas();
             RecordNews();AdvanceHost();ColorLand();
-            int cadence=residentLoad>=5000?9:residentLoad>=1800||Span>=1024?5:1;
+            CostSample(6);int cadence=residentLoad>=5000?23:residentLoad>=1800||Span>=1024?9:1;
             foreach(var e in current)if(e.Error==null&&(cadence==1||e.R.Tick<4||(clock+e.R.Owner)%cadence==0))
                 e.K.data.set(Realm.DataKey,e.R.Save());
         }
@@ -314,8 +322,7 @@ namespace Tides.Naval
             }
             if(r.Tech[5]<1||e.Ports.Count==0||r.Tick%5!=0||e.K.countTotalFood()<1||
                e.K.countBoats()>=e.Ports.Count*(2+r.Tech[5]+(e.War&&r.Doctrine==0?r.Tech[5]/2:0)))return;
-            Building port=null;
-            for(int i=0;i<e.Ports.Count;i++){var test=e.Ports[(r.Tick/5+i)%e.Ports.Count];if(!admiral.Closed(test.getID())){port=test;break;}}
+            var port=StrategicPort(e);
             if(port==null)return;
             bool tender=e.War&&r.Tech[5]>=3&&r.Ships.Count>=2&&!r.Ships.Exists(v=>r.Plans[v.Class].Hull.Duty==Duty.Transport&&actors[v.Id].asset.id.StartsWith("boat_transport"));
             int idx=tender?r.Register(Profile(e),Duty.Transport):r.Choose(Profile(e),e.War);

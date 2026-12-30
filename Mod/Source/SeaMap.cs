@@ -29,7 +29,7 @@ namespace Tides.Naval
         }
         void ResetSeas()
         {
-            ForgetAtlas();HideReport();teams.Clear();engines.Clear();wallBlocks.Clear();readyToBoard.Clear();changedWars.Clear();previousCities.Clear();schools.Clear();journals.Clear();lastGunner.Clear();lastImpact.Clear();lastEnemy.Clear();
+            ForgetAtlas();HideReport();filedTitle=null;openings.Clear();spear.Clear();lastRush.Clear();gapOrders=screenOrders=engineSalvos=gearMade=0;crownsKept=crownsSplit=0;lineOrders=flankOrders=retreatOrders=chaseOrders=commits=kitCount=0;warCells.Clear();leftLine.Clear();rightLine.Clear();teams.Clear();wallBlocks.Clear();wallOwners.Clear();readyToBoard.Clear();changedWars.Clear();previousCities.Clear();schools.Clear();journals.Clear();lastGunner.Clear();lastImpact.Clear();lastEnemy.Clear();
             batteries.Clear();coastalFire.Clear();wrecks.Clear();recovering.Clear();liveEvents.Clear();zones.Clear();held.Clear();claims.Clear();
             lastZero.Clear();nowZero.Clear();clearedLand=0;disputed=openSea=clearedBoats=bookPage=0;rival=-1;watchTick=nextSurvey=-1;focusWar=-1;
             exchanges.Clear();damageLeads.Clear();echoes.Clear();strikes.Clear();shoreUnits.Clear();shelled.Clear();shoreIndexTick=-1;towerFire.Clear();towerShots=0;fieldFire.Clear();siegeDetail.Clear();armyFocus=-1;
@@ -178,7 +178,7 @@ namespace Tides.Naval
                 battleAshore=r.gameObject.AddComponent<Button>();Style(battleAshore,img);
                 ashoreText=Child(r,"Land").gameObject.AddComponent<Text>();ashoreText.rectTransform.sizeDelta=r.sizeDelta;
                 ashoreText.raycastTarget=false;ashoreText.font=uiFont;ashoreText.fontSize=20;ashoreText.alignment=TextAnchor.MiddleCenter;
-                battleAshore.onClick.AddListener(()=>{filter=4;linePage=0;OpenArchive(28);});
+                battleAshore.onClick.AddListener(()=>{filedTitle=null;filter=4;linePage=0;OpenArchive(28);});
                 lastAshore=-1;
             }
             if(battleAshore.gameObject.activeSelf!=(battles>0))battleAshore.gameObject.SetActive(battles>0);

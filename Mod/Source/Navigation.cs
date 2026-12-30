@@ -55,7 +55,7 @@ namespace Tides.Naval {
         }
         bool LandOrSea(Entry a,Entry b){
             if(a.Error!=null||b.Error!=null)return false;
-            int reach=Math.Min(Reach.Road(a.Army.Age,Span),Reach.Road(b.Army.Age,Span));
+            int reach=Math.Min(RoadRange(a),RoadRange(b));
             foreach(var c in a.K.cities){
                 var x=c.getTile();if(x==null)continue;
                 foreach(var d in b.K.cities){
@@ -64,7 +64,7 @@ namespace Tides.Naval {
                 }
             }
             if(a.R.Tech[5]<1||b.R.Tech[5]<1||!supplyPorts.TryGetValue(b.K.id,out var list))return false;
-            int sailing=Reach.Sea(Math.Min(a.R.Tech[5],b.R.Tech[5]),2,1,Span);
+            int sailing=Math.Min(SailRange(a),SailRange(b));
             foreach(var p in list)if(ReachPort(a.K.id,p.Sea,p.X,p.Y,sailing))return true;
             return false;
         }
@@ -97,10 +97,15 @@ namespace Tides.Naval {
         static void CheckProposal(Kingdom __0,ref Kingdom __result){
             if(OutOfContact(__0,__result))__result=null;
         }
+        static void Neighbours(Kingdom __0,Kingdom __1,ref bool __result){
+            if(__result&&OutOfContact(__0,__1))__result=false;
+        }
         internal static void DiplomacyHooks(){
             var h=new Harmony("tides.cities.contact");
+            SuccessionHooks(h);
             h.Patch(AccessTools.Method(typeof(Kingdom),"save",Type.EmptyTypes),prefix:new HarmonyMethod(typeof(TidesRuntime),nameof(FlushKingdom)));
             h.Patch(AccessTools.Method(typeof(WarManager),"getNeutralKingdoms"),postfix:new HarmonyMethod(typeof(TidesRuntime),nameof(KnownRealms)));
+            h.Patch(AccessTools.Method(typeof(DiplomacyHelpers),"areKingdomsClose"),postfix:new HarmonyMethod(typeof(TidesRuntime),nameof(Neighbours)));
             foreach(string method in new[]{"getAllianceTarget","getWarTarget"})
                 h.Patch(AccessTools.Method(typeof(DiplomacyHelpers),method),postfix:new HarmonyMethod(typeof(TidesRuntime),nameof(CheckProposal)));
         }

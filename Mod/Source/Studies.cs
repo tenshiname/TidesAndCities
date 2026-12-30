@@ -10,7 +10,7 @@ namespace Tides.Naval
         public int StudyVersion,Goal=-1,Pace=1;
         // One unfinished technology per branch. Active work lives in Progress, not both.
         public int[] Bank=new int[6];
-        [JsonIgnore] public int Rate;
+        [JsonIgnore] public int Rate,Scholarship;
         [JsonIgnore] public bool Shared,Frontier;
         public string Motive="自主探索";
         [JsonIgnore] int[] peers;
@@ -126,11 +126,11 @@ namespace Tides.Naval
             Shared=peers!=null&&Knowledge.Has(peers,Research);
             peers=null;
             Frontier=Knowledge.Frontier(Tech,Research);
-            int points=40+Math.Min(3,population/60)*4+Steps(3)+(Lessons>0?(Has(Art.College)?7:4):0)+(Shared?(Has(Art.Script)?14:10):0);
+            int points=40+Scholarship+Math.Min(3,population/60)*4+Steps(3)+(Lessons>0?(Has(Art.College)?7:4):0)+(Shared?(Has(Art.Script)?14:10):0);
             int divisor=Pace*(Frontier?2:1);
-            Rate=Math.Min(88,points)/divisor;
+            Rate=Math.Min(105,points)/divisor;
             if(!Shared){
-                int margin=Math.Min(88,points+8)/divisor-Rate;
+                int margin=Math.Min(105,points+8)/divisor-Rate;
                 ForeignRate=Contact.Draw(Research,Math.Min(margin,Knowledge.Cost(Research)-Progress-Rate));
                 Rate+=ForeignRate;
             }

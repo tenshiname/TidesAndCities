@@ -133,7 +133,7 @@ namespace Tides.Naval
             Metric(531,461,150,"当前射程",a.Range.ToString(),Paper);
             Meter(45,548,632,a.Life,100,a.Life<=25?Gold:Mint);
             string damage=(v.Engine>0?"轮机受损  ":"")+(v.Fire>0?"起火  ":"")+(v.Leak>0?"进水  ":"")+(v.Jammed>0?"火控受损":"");
-            PrintAt(45,577,628,43,(a.AtDock?"在港  ":v.Retreat?"撤退补给  ":"航行  ")+(a.Life<=25?"濒沉":a.Life<55?"重创":a.Life<100?"受损":"完好")+"  "+damage,a.Life>=100&&damage==""?Mint:Gold,16);
+            PrintAt(45,577,628,43,(b.Hull.Era>=7?"舷号 "+FleetNames.Pennant(b.Hull,v.Number)+"    ":"")+(a.AtDock?"在港  ":v.Retreat?"撤退补给  ":"航行  ")+(a.Life<=25?"濒沉":a.Life<55?"重创":a.Life<100?"受损":"完好")+"  "+damage,a.Life>=100&&damage==""?Mint:Gold,16);
             Emblem(740,111,42,weapons?9:8);
             PrintAt(794,113,291,38,weapons?"武备与火控":"设计属性",Gold,20);
             int row=0;

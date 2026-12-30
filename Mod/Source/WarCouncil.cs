@@ -99,7 +99,7 @@ namespace Tides.Naval
                     var t=town.getTile();
                     if(t==null||!h.isSameIsland(t)||town.id==p.Avoid&&tick<p.AvoidUntil)continue;
                     int distance=(int)Math.Sqrt(D(h,t));
-                    int score=Prize(e,foe,town,distance)+Math.Min(48,force*2)+r.Store(own.id).Readiness(distance,65);
+                    int score=Prize(e,foe,town,distance)+(r.Lineage.Family==3?Math.Min(24,town.countWarriors()):0)+Math.Min(48,force*2)+r.Store(own.id).Readiness(distance,65);
                     if(score<=best)continue;
                     best=score;start=own;goal=town;rival=foe;
                 }
@@ -173,7 +173,7 @@ namespace Tides.Naval
             foreach(var ring in foe.R.Forts)if(ring.City==town.id&&ring.Primary&&ring.Route!=null&&ring.Cells!=null&&ring.CountBuilt()>0
                     &&!InsideRing(ring,from)&&(wall==null||ring.Radius>wall.Radius))wall=ring;
             if(wall?.Doors==null||wall.Route==null||wall.Cells==null||wall.Terrain==null)return center;
-            var gap=BreachExit(wall,from,int.MaxValue);
+            var gap=Opening(wall,from);
             WorldTile best=null;int cost=int.MaxValue;
             foreach(int i in wall.Doors)if(i>=0){
                 var gate=Point(wall.Route[i]);if(!Land(gate)||!gate.isSameIsland(from))continue;
@@ -183,7 +183,7 @@ namespace Tides.Naval
             }
             // An open gate is a waypoint, not a destination. Send the
             // column through it, so it does not gather forever outside.
-            if(gap!=null&&(best==null||Math.Sqrt(D(gap,from))<=cost)){beyond=center;return gap;}
+            if(gap!=null){beyond=center;return gap;}
             return best!=null&&Occupied(best)?best:center;
         }
         // Use ordinary paths to a walkable square, not the tile occupied by
@@ -238,7 +238,8 @@ namespace Tides.Naval
                     }
                 }
                 int alive=0,near=0,closest=int.MaxValue;
-                foreach(var a in levy)if(p.Column.Contains(a.getID())){
+                var aliveColumn=new HashSet<long>(p.Column);
+                foreach(var a in levy)if(aliveColumn.Contains(a.getID())){
                     alive++;int d=D(a.current_tile,goal);
                     if(D(a.current_tile,home)<=144||d<=144)near++;
                     closest=Math.Min(closest,d);
@@ -276,7 +277,8 @@ namespace Tides.Naval
                     var t=main?dest:guard!=null&&a.current_tile.isSameIsland(guard)?guard:home;
                     if(D(a.current_tile,t)<=144&&main)p.Ready++;
                     if(!main&&guard==null&&p.Aim!=WarAim.Regroup&&D(a.current_tile,home)<=225)continue;
-                    if(!main&&rear>=8||p.Sent>=orders||Around(e,a.current_tile,8,true)>0)continue;
+                    if(p.Sent>=orders)break;
+                    if(spear.Contains(a.getID())||!main&&rear>=8||Around(e,a.current_tile,5,true)>0)continue;
                     if(a.is_moving&&p.Since!=r.Tick&&(clock/5+a.getID())%3!=0)continue;
                     if(main&&p.Advancing&&beyond!=null&&t==goal){
                         if(siegeDetail.Contains(a))continue;

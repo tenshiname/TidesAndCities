@@ -81,6 +81,12 @@ namespace Tides.Naval
         }
         // A hole is a previously commissioned tile, never a drawing or an
         // unbuilt section. A paid replacement is not an open order to advance.
+        // Keep every third file in contact with the defenders. The other two
+        // must not stop just because the defenders can be seen across a gap.
+        public static bool PressGap(long id,int distance2,bool objective,bool engaged,int health,int max){
+            if(distance2>(objective?484:100)||health<=0)return false;
+            return !engaged||distance2<=25&&id%3!=0&&health*3L>=max;
+        }
         public bool Breached(int i){
             if(Cells==null||i<0||i>=Cells.Length||!Terrain[i])return false;
             int part=Cells[i].Part;

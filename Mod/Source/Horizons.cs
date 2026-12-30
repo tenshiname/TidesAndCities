@@ -123,6 +123,7 @@ namespace Tides.Naval {
             Plaque(37,27,353,e.Name+" · "+Knowledge.Ages[r.NationalEra()-1],0,Gold);
             Plaque(37,216,232,"人口 "+e.K.getPopulationPeople()+" / "+e.K.getPopulationTotalPossible(),15,Paper);
             Plaque(278,216,198,"城市 "+e.K.cities.Count+" 座",16,Paper);
+            Plaque(485,216,412,"外交   陆 "+RoadRange(e)+" 格   海 "+SailRange(e)+" 格   可达 "+Diplomats(e)+" 国",4,Paper);
             if(Chip(907,215,188,48,"打开地图册",Teal,Mint,"home:atlas"))GoDesk(30);
             var town=r.DistrictLife(civicTown)??r.DistrictLife(e.Hub);
             var city=town==null?"等待建城":TownName(e,town.City);
@@ -134,7 +135,7 @@ namespace Tides.Naval {
             if(MenuTile(760,411,358,CampaignLive?"远征战况":"入侵推演",CampaignLive?hostWar.Phase:"为强国引入一个对手",21,"home:host",Slate))GoDesk(31);
             Block(new Rect(18,525,1100,110),Sea);
             Emblem(39,544,66,1);
-            PrintAt(122,541,755,38,r.Research>=0?"正在研究  ·  "+Knowledge.Topics[r.Research]:"国情  ·  "+r.Note,Gold,18);
+            PrintAt(122,541,755,38,r.Research>=0?"正在研究  ·  "+Knowledge.Topics[r.Research]+"    +"+r.Rate+" / 轮   国力与才智 "+(r.Scholarship>=0?"+":"")+r.Scholarship:"国情  ·  "+r.Note,Gold,18);
             if(r.Research>=0)Meter(123,589,724,r.Progress,Knowledge.Cost(r.Research),Mint);
             else PrintAt(122,584,716,30,"让时间继续流动，观察城市把知识变成生产力。",Muted,16);
             if(Chip(909,553,180,51,"科技树",Teal,Mint,"home:research"))GoDesk(1);

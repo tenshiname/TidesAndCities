@@ -205,6 +205,47 @@ namespace Tides.Naval
             }
             return null;
         }
+        // Older districts can store an unordered set of paid fragments.
+        // Cutting an ordered loop cannot fix those; survey a new circuit instead.
+        public static bool Tangled(IList<int> path){
+            if(path==null||path.Count<16)return false;
+            var tiles=new HashSet<int>(path);int junctions=0,bends=0,breaks=0,n=path.Count;
+            for(int i=0;i<n;i++){
+                int k=path[i],sides=(tiles.Contains(k+1)?1:0)+(tiles.Contains(k-1)?1:0)
+                    +(tiles.Contains(k+65536)?1:0)+(tiles.Contains(k-65536)?1:0);
+                if(sides>2)junctions++;
+                if(!Fort.Touch(k,path[(i+1)%n]))breaks++;
+                if(path[(i+1)%n]-k!=k-path[(i+n-1)%n])bends++;
+            }
+            return junctions*10>n||bends*5>2*n||breaks>Math.Max(3,n/16);
+        }
+        // A hairpin encloses a lane too narrow to defend. Short-circuit its two
+        // adjacent shoulders using only paid wall tiles, then audit the entire loop.
+        public static District Straighten(Fort old,List<Site> sites,Func<int,int,int> ground,Fort inner){
+            if(old.Route==null||old.Route.Length<18||old.Route.Length>640)return null;
+            var p=new List<int>(old.Route);int n=p.Count;
+            for(int i=0;i<n;i++)if(!Fort.Touch(p[i],p[(i+1)%n]))return null;
+            var before=FromLoop(p,sites,ground).Audit(new HashSet<int>(p));
+            for(int pass=0;pass<48;pass++){
+                int start=-1,cut=0;
+                for(int i=0;i<p.Count;i++)
+                for(int len=3;len<=Math.Min(21,p.Count/4);len+=2){
+                    if(len<=cut||!Fort.Touch(p[i],p[(i+len)%p.Count]))continue;
+                    start=i;cut=len;
+                }
+                if(start<0)break;
+                if(start+cut>=p.Count){
+                    var head=p.GetRange(0,start);
+                    p.RemoveRange(0,start);p.AddRange(head);start=0;
+                }
+                p.RemoveRange(start+1,cut-1);
+            }
+            if(n==p.Count||p.Count<16)return null;
+            var d=FromLoop(p,sites,ground);
+            if(!d.Wraps(inner)||!Array.Exists(d.Gates(p),x=>x>=0))return null;
+            var after=d.Audit(new HashSet<int>(p));
+            return after.Safe>=before.Safe&&after.Housed>=before.Housed&&after.Stock>=before.Stock?d:null;
+        }
         static District Search(int cx,int cy,List<Site> sites,Func<int,int,int> terrain,Fort inner,Fort prior){
             int limit=inner==null?96:prior!=null&&prior.Belt>=3?prior.Belt*128:256;
             var plots=new List<Target>();
@@ -261,7 +302,7 @@ namespace Tides.Naval
                 var box=target.Area;
                 while(box.Minimum()<16)box=box.Pad(1);
                 var loop=search.Find(box,limit,ground,existing);
-                if(loop==null)continue;
+                if(loop==null||Tangled(loop))continue;
                 var d=FromLoop(loop,sites,ground);
                 if(!Array.Exists(d.Gates(loop),g=>g>=0)||!d.Wraps(inner))continue;
                 var cover=d.Audit(new HashSet<int>(loop));
@@ -276,7 +317,9 @@ namespace Tides.Naval
                     if(loop[(i+1)%loop.Count]-k!=k-loop[(i+loop.Count-1)%loop.Count])bends++;
                 }
                 int gain=4*(cover.Safe-before.Safe)+4*(cover.Housed-before.Housed)+3*(cover.Stock-before.Stock);
-                int price=loop.Count+trees+bends-4-reuse/2;
+                // Penalize sawtooth corridors, even if they wrap one extra hut.
+                if(bends>Math.Max(12,loop.Count/3))continue;
+                int price=loop.Count+trees+5*(bends-4)-reuse/3;
                 int score=gain*10000/(75+price)+gain*15;
                 if(score<=bestScore)continue;
                 bestScore=score;best=d;

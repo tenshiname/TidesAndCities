@@ -64,7 +64,9 @@ namespace Tides.Naval
         public readonly Hull Hull;
         public readonly long Nation;
         public readonly int Revision, Guns, Plate, Drive, Stores, Cost;
-        public readonly string Key, Name;
+        public readonly string Key;
+        public string Lead { get; internal set; }
+        public string Name => string.IsNullOrEmpty(Lead) ? Hull.Type : Lead+"级"+Hull.Type;
         public bool SameFit(Blueprint b)
         {
             return b!=null&&b.Hull==Hull&&b.Nation==Nation&&b.Guns==Guns&&b.Plate==Plate&&b.Drive==Drive&&b.Stores==Stores;
@@ -84,11 +86,8 @@ namespace Tides.Naval
         {
             Hull=h; Nation=c.Id; Revision=rev; Guns=g; Plate=p; Drive=d; Stores=s;
             Cost=h.Cost+g*5+p*4+d*4+s*2;
-            string root=rev==0 ? "通型" : Names[(int)(((ulong)c.Id*7+(uint)h.Duty*3u+(uint)rev)%(ulong)Names.Length)]+"级";
             Key=c.Id+"/"+h.Duty+"/"+rev+(rev==0?"/"+h.Type:"");
-            Name=root+"·"+h.Type+(rev>1?" 第"+rev+"案":"");
         }
-        static readonly string[] Names={"岬角","逐浪","海燕","长风","望潮","苍穹","白帆","星河","雪松","霜湾","海隼","云鲸","远星","沧澜","赤霄","龙骧","玄铁","潮音","暮光","雷鸣","镇海","破晓","寒鸦","鲸脊"};
         public override string ToString() { return Name+" ["+Key+"] 火"+Guns+" 甲"+Plate+" 机"+Drive+" 储"+Stores+" 造价"+Cost; }
     }
 

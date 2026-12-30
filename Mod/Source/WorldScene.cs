@@ -163,21 +163,6 @@ namespace Tides.Naval
             DrawTowerFire(t);
             DrawArmyFire(t);
             DrawMotors(t,scale);
-            foreach(var g in engines)
-            {
-                if(!bounds.Contains(new Vector2(g[0],g[1])))continue;
-                int kind=g[6];bool gun=kind>=2;
-                Sprite engine;
-                if(!art.TryGetValue(720+kind,out engine))art[720+kind]=engine=TownArt.Engine(kind);
-                float x=g[0]+.5f,y=g[1]+.5f;
-                float kick=g[5]%3==0&&t<.3f?Mathf.Sin(t*10)*.32f:0;
-                float facing=g[2]<g[0]?-1:1;
-                effects.Put(sceneRoot,"Objects",engine,x+facing*kick*(gun?-1:1),y,-.2f,Color.white,facing,1);
-                if(g[5]%3!=0)continue;
-                if(kind==0){if(t<.48f)Burst(g[2]+.5f,g[3]+.65f,t*2,false,false,false);continue;}
-                if(t<.5f)Dot(Mathf.Lerp(x,g[2]+.5f,t*2),Mathf.Lerp(y+1,g[3]+.65f,t*2)+(gun?1:3)*4*t*(1-2*t),gun?.32f:.4f,gun?Gold:Paper);
-                else if(t>=.5f)Burst(g[2]+.5f,g[3]+.65f,t*2-1,gun,false,false);
-            }
             if(overlay&&scale>8)foreach(var e in current){
                 var op=e.R?.Expedition;
                 if(op==null||op.Stage==BeachStage.Return)continue;

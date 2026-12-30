@@ -398,7 +398,7 @@ namespace Tides.Naval
                 reserved.Add(k);Cells[i].Corner=true;
             }
         }
-        public int Radius,Job=-1,Rest;
+        public int Radius,Job=-1,Rest,RebuildDelay;
         public int[] Tier,Hp,Route,Doors;
         public Dictionary<int,long> Superseded;
         [JsonIgnore] public WallCell[] Cells;
@@ -517,7 +517,9 @@ namespace Tides.Naval
         public bool Plan(District d,Func<int,int,int> terrain)
         {
             var path=d.Edge();
-            if(path.Count<4||path.Count>16384)return false;
+            // One admission rule for every new wall, expansion and local repair.
+            // An invalid survey must leave the current wall and every paid tile untouched.
+            if(path.Count<4||path.Count>16384||Primary&&District.Tangled(path))return false;
             var next=path.ToArray();
             if(Starts!=null&&Route!=null&&Route.Length==next.Length&&new HashSet<int>(Route).SetEquals(next)){
                 Doors=d.Gates(new List<int>(Route));Cells=null;Prepare(terrain);Measure(d);return true;
@@ -637,6 +639,7 @@ namespace Tides.Naval
         public void AdvanceWork()
         {
             if(Rest>0)Rest--;
+            if(RebuildDelay>0)RebuildDelay--;
             if(retry!=null)for(int i=0;i<retry.Length;i++)if(retry[i]>0)retry[i]--;
             if(Suppressed!=null)for(int i=0;i<Suppressed.Length;i++)if(Suppressed[i]>0)Suppressed[i]--;
         }
@@ -674,7 +677,7 @@ namespace Tides.Naval
         }
         public int ChooseWork(int tech,bool crew=false,bool treesOnly=false)
         {
-            if(tech<2||Stations==null)return -1;
+            if(tech<2||Stations==null||RebuildDelay>0)return -1;
             int best=-1,top=0;
             var standing=Closed();
             for(int n=0;n<Tier.Length;n++)
@@ -702,7 +705,7 @@ namespace Tides.Naval
         }
         public bool BuildPart(int part,int tech,ref int progress)
         {
-            if(part<0||part>=Tier.Length||Stations[part]<0||Trees[part]>=0||tech<2||Unsafe(part))return false;
+            if(RebuildDelay>0||part<0||part>=Tier.Length||Stations[part]<0||Trees[part]>=0||tech<2||Unsafe(part))return false;
             if(Hp[part]==Strength(part)&&Tier[part]>=tech&&!Gap(part))return false;
             if(++progress<3)return false;
             progress=0;
@@ -720,6 +723,7 @@ namespace Tides.Naval
             if(Layer==DefenceLine.Redoubt&&!gate&&Tier[part]>=7)force=Math.Max(1,force*(Tier[part]>=8?65:80)/100);
             Hp[part]=Math.Max(0,Hp[part]-force*(gate?2:1));
             Rest=8;
+            RebuildDelay=Math.Max(RebuildDelay,Hp[part]==0?84:18);
             if(Suppressed==null||Suppressed.Length!=Tier.Length)Suppressed=new int[Tier.Length];
             Suppressed[part]=8;
             if(Job==part)Defer(8);

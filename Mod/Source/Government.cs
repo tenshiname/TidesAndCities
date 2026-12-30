@@ -42,6 +42,9 @@ namespace Tides.Naval
     public sealed class Treasury
     {
         public int Cash,Next,Years,Efficiency,Autonomous,Disconnected,Deficit;
+        public bool Continuity(int assessed,int loyal){
+            return Years>=2&&Efficiency>=60&&Deficit<=1&&assessed>0&&loyal*3>=assessed*2;
+        }
         public int Income,Aid,Works,Army,Cost;
         public long Inherited,Separated;
         public long Collected,Relief,Construction,Military,Administration;

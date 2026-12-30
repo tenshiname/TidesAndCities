@@ -24,7 +24,9 @@ namespace Tides.Naval
             if(CouncilCity(e,p.Guard)!=null){
                 if(Chip(818,111,266,40,TownName(e,p.Guard),Slate,Mint,"strategy:guard"))OpenTown(e,p.Guard,4);
             }else PrintAt(818,111,266,40,"留守本土",Mint,20);
-            PrintAt(42,160,1014,33,!e.War?"和平时期 · 暂无调令":p.Reason??"正在评估战线",Paper,17);
+            var engagement=MainBattle(e.R.Owner);
+            PrintAt(42,160,1014,33,engagement!=null?"战线士气   "+SideName(engagement.A)+" "+engagement.Left.Label+" "+engagement.Left.Morale+
+                "    /    "+SideName(engagement.B)+" "+engagement.Right.Label+" "+engagement.Right.Morale+"      预备 "+engagement.Reserves+" 人":!e.War?"和平时期 · 暂无调令":p.Reason??"正在评估战线",Paper,17);
             Metric(18,224,203,"陆军在册（实时）",e.Army.Total+" 人",Paper);
             Metric(239,224,203,sea?"远征队":"主力编入", (sea?op.Soldiers.Count:p.Column.Count)+" 人",Gold);
             Metric(460,224,203,"预备（调度时）",p.Reserve+" 人",Mint);

@@ -49,7 +49,7 @@ namespace Tides.Naval
             int prior=Patterns[role]-1;
             if(prior>=0&&Plans[prior].SameFit(proposed))return prior;
             var plan=new Blueprint(c,h,NextRevision(h.Duty),proposed.Guns,proposed.Plate,proposed.Drive,proposed.Stores);
-            Plans.Add(plan);Archive.Add(new PlanRecord(plan));Designer.Restore(plan);Patterns[role]=Plans.Count;
+            Enrol(plan);Designer.Restore(plan);Patterns[role]=Plans.Count;
             Note="国定图纸 · "+plan.Name;
             return Plans.Count-1;
         }

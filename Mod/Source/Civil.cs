@@ -61,7 +61,13 @@ namespace Tides.Naval
                 f.Prepare(terrain);
                 var audit=new District(f.X,f.Y,sites,terrain,0,f.Route);
                 f.Measure(audit);
-                if(f.Rest>0||city.isInDanger())return;
+                if(f.Rest>0||f.RebuildDelay>0||city.isInDanger())return;
+                if(District.Tangled(f.Route)&&inner!=null&&inner.Report!=null&&inner.CompleteLine()){
+                    var replacement=District.NextRing(inner,f,sites,terrain);
+                    if(replacement!=null&&!District.Tangled(replacement.Edge())&&f.Plan(replacement,terrain))return;
+                }
+                var straight=District.Straighten(f,sites,terrain,inner);
+                if(straight!=null&&f.Plan(straight,terrain))return;
                 bool obstacle=Array.Exists(f.Route,k=>{
                     int g=terrain(k>>16,k&65535);return g!=1&&g!=2&&g!=5;
                 });
@@ -74,6 +80,11 @@ namespace Tides.Naval
             }
             var d=inner==null?District.ForTown(center.x,center.y,sites,terrain):District.NextRing(inner,f,sites,terrain);
             if(d==null||!d.Available())return;
+            if(District.Tangled(d.Edge())){
+                if(inner!=null)return;
+                d=District.FirstRing(center.x,center.y,sites,terrain,f);
+                if(d==null||District.Tangled(d.Edge()))return;
+            }
             if(f.Route!=null)
             {
                 f.Prepare(terrain);f.Measure(d);
@@ -83,7 +94,7 @@ namespace Tides.Naval
                 if(blocked){
                     var locked=new District(f.X,f.Y,sites,terrain,0,f.Route);
                     var repaired=locked.Edge();
-                    if(inner==null&&repaired.Count>=4&&repaired.Count<=f.Route.Length*5/4&&
+                    if(inner==null&&!District.Tangled(repaired)&&repaired.Count>=4&&repaired.Count<=f.Route.Length*5/4&&
                        (d.Edge().Count*2>=repaired.Count||f.Closed().Count*2>=f.Route.Length)&&
                        locked.Audit(new HashSet<int>(repaired)).Safe>0){
                         f.Plan(locked,terrain);return;
@@ -181,7 +192,7 @@ namespace Tides.Naval
             // this benefit to a drawing, an empty tower or a distant fort.
             int dist=D(from,center);
             if(dist<=25)return points;
-            foreach(var e in current)if(e.Error==null&&e.K!=enemy)
+            if(!wallOwners.TryGetValue(city.id,out var e)||e.Error!=null||e.K==enemy)return points;
             foreach(var f in e.R.Forts){
                 if(f.City!=city.id||!f.Primary)continue;
                 if(f.RequiresAdvance(clock,dist)&&Hostile(e.K.id,enemy.id)){
@@ -243,6 +254,7 @@ namespace Tides.Naval
                        !b.Enemies.Contains(a.kingdom)||cell.Part>=f.Hp.Length||f.Hp[cell.Part]==0)continue;
                     var site=Tile(cell.X,cell.Y);
                     if(!b.Standing(site)||D(a.current_tile,site)>8||(site.zone_city!=null&&site.zone_city.id!=f.City))continue;
+                    if(a.is_profession_warrior&&(EnemyInReach(a,3)!=null||f.Primary&&Divert(a,b)))continue;
                     f.Stops++;f.Contact(clock,cell);
                     int key=f.Route[f.First(cell.Part)],count;
                     meleePressure.TryGetValue(key,out count);
@@ -276,11 +288,13 @@ namespace Tides.Naval
                     if(a.is_profession_warrior&&attacker!=null&&attacker.Has(cell.Gate?Art.Ram:Art.Breaker))force+=2;
                     int before=f.Hp[cell.Part];
                     int impact=owner.R.Impact(cell.Gate,force);
-                    f.Press(cell.Part,clock,impact);
+                    if(f.Tier[cell.Part]<=3&&a.is_profession_warrior)
+                        f.Assault(cell.Part,false,Math.Max(2,impact)+(cell.Gate?2:0));
+                    else f.Press(cell.Part,clock,impact);
                     assaultCount++;
                     WallImpact(f,cell,before-f.Hp[cell.Part],false);
                     owner.R.Lineage.Inspire(1);
-                    if(owner.R.Has(Art.Resolve))f.Rest=4;
+                    if(owner.R.Has(Art.Resolve)&&f.Hp[cell.Part]>0)f.Rest=6;
                     if(f.Hp[cell.Part]==0)
                     {
                         breachCount++;owner.R.Note="城 "+f.City+" 被攻破一段";
@@ -292,7 +306,7 @@ namespace Tides.Naval
                             }
                         }
                     }
-                    else if(!a.is_invincible&&defenders>0){
+                    else if(!a.is_invincible&&defenders>0&&(f.Tier[cell.Part]>3||(clock+a.getID())%3==0)){
                         HurtTroop(a,Fort.Sally(defenders,f.Tier[cell.Part],owner.R.Has(Art.Thorn)));
                         f.ReturnFire(clock,f.Tier[cell.Part]);
                     }
@@ -300,9 +314,10 @@ namespace Tides.Naval
                 impacts.Clear();
             }
         }
+        readonly Dictionary<long,Entry> wallOwners=new Dictionary<long,Entry>();
         void IndexWalls()
         {
-            wallBlocks.Clear();
+            wallBlocks.Clear();wallOwners.Clear();
             raiders.Clear();
             var wild=new List<Kingdom>();
             foreach(var k in World.world.kingdoms_wild)
@@ -320,9 +335,12 @@ namespace Tides.Naval
                     if(k.countUnits()>0){raiders.Add(k);e.UnderRaid=true;}
                 }
                 if(enemies.Count==0)continue;
+                if(e.EnemyCache!=null&&e.EnemyCache.SetEquals(enemies))enemies=e.EnemyCache;
+                else e.EnemyCache=enemies;
                 foreach(var f in e.R.Forts)
                 {
                     if(f.Cells==null)continue;
+                    if(f.Primary)wallOwners[f.City]=e;
                     for(int i=0;i<f.Cells.Length;i++)
                     {
                         if(!f.Intact(i))continue;
@@ -333,10 +351,14 @@ namespace Tides.Naval
                             ditches[tile]=new Barrier{Fort=f,Cell=cell,Owner=e.K.id,BuildingId=f.Stones[i],Enemies=enemies};
                             continue;
                         }
-                        if(map==null)map=new Dictionary<WorldTile,Barrier>();
+                        if(map==null)map=new Dictionary<WorldTile,Barrier>(blocking?.Count??256);
                         for(int x=(cell.X-2)>>3;x<=(cell.X+2)>>3;x++)
                         for(int y=(cell.Y-2)>>3;y<=(cell.Y+2)>>3;y++)wallBlocks.Add(Site.Key(x,y));
-                        map[tile]=new Barrier{Fort=f,Cell=cell,Owner=e.K.id,BuildingId=f.Stones[i],Enemies=enemies};
+                        // Never mutate a snapshot still visible to movement workers.
+                        if(blocking!=null&&blocking.TryGetValue(tile,out var prior)&&prior.Fort==f&&prior.BuildingId==f.Stones[i]&&
+                           prior.Owner==e.K.id&&prior.Enemies==enemies&&prior.Cell.Part==cell.Part&&
+                           prior.Cell.Gate==cell.Gate&&prior.Cell.Corner==cell.Corner)map[tile]=prior;
+                        else map[tile]=new Barrier{Fort=f,Cell=cell,Owner=e.K.id,BuildingId=f.Stones[i],Enemies=enemies};
                     }
                 }
             }
@@ -367,8 +389,13 @@ namespace Tides.Naval
         void Construct(Entry e,City city,Fort f,int offset,Works shop)
         {
             var r=e.R;
-            f.Prepare((x,y)=>TerrainOf(x,y,city));
+            if(f.Cells==null||f.Recheck||f.TreeCount!=0||(r.Tick+offset)%7==0)f.Prepare((x,y)=>TerrainOf(x,y,city));
             f.AdvanceWork();
+            // Disengage builders before pathing. A governor may not replace a breach under enemy feet.
+            if(f.RebuildDelay>0||f.Rest>0||f.ContactUntil>clock||city.isInDanger()){
+                if(f.Worker!=0||f.Helpers.Count!=0)f.StandDown();
+                return;
+            }
             if(f.Coast==null){
                 f.Coast=new bool[f.Tier.Length];
                 foreach(var c in f.Cells)if(!f.Coast[c.Part]&&Shore(c.X,c.Y))f.Coast[c.Part]=true;
@@ -452,7 +479,9 @@ namespace Tides.Naval
                 // Freeze the footprint even when the town centre or industry moves.
                 var locked=new District(f.X,f.Y,plots,terrain,0,f.Route);
                 f.Prepare(terrain);f.Measure(locked);
-                if(f.Rest>0||city.isInDanger())return;
+                if(f.Rest>0||f.RebuildDelay>0||city.isInDanger())return;
+                var straight=District.Straighten(f,plots,terrain,null);
+                if(straight!=null&&f.Plan(straight,terrain))return;
                 if(!Array.Exists(f.Route,k=>{
                     int g=terrain(k>>16,k&65535);return g!=1&&g!=2&&g!=5;
                 }))return;
@@ -467,6 +496,9 @@ namespace Tides.Naval
         void WorkRing(Entry e,City city,Fort f,int offset,Works shop){
             var r=e.R;
             int pulse=r.Tick+offset;
+            if(f.RebuildDelay>0||f.Rest>0||f.ContactUntil>clock||city.isInDanger()){
+                Construct(e,city,f,offset,shop);return;
+            }
             bool core=r.Has(Art.Core)&&pulse%12==0;
             if(core||r.Has(Art.Briar)&&f.Rest==0&&pulse%(r.Has(Art.Grove)?5:15)==0)
                 for(int i=0;i<f.Hp.Length;i++)if(f.Hp[i]>0&&f.Hp[i]<f.Strength(i))
@@ -476,13 +508,32 @@ namespace Tides.Naval
                 {f.Hp[i]++;break;}
             Construct(e,city,f,offset,shop);
         }
+        // A legacy flood-fill perimeter may be a disconnected maze with no
+        // shelter at all. Release it only after auditing its *actual* paid tiles.
+        // Do not touch a defended outer ring or a ruin without an active city.
+        bool RetireMaze(Realm r,City town,Fort old,Fort core){
+            if(core?.Route==null||core.Stones==null||core.Rest>0||core.RebuildDelay>0||
+                old?.Route==null||old.Stones==null||old.Rest>0||old.RebuildDelay>0||
+                old.ContactUntil>clock||core.ContactUntil>clock||town.isInDanger()||
+                (r.Tick+town.id)%23!=0||!District.Tangled(old.Route))return false;
+            var plots=Buildings(town);
+            if(plots.Count==0)return false;
+            var survey=new District(old.X,old.Y,plots,(x,y)=>TerrainOf(x,y,town),0,old.Route);
+            old.Measure(survey);
+            if(old.Report.Safe>old.NoWalls.Safe||old.Report.Housed>old.NoWalls.Housed||
+                old.Report.Stock>old.NoWalls.Stock)return false;
+            if(core.Superseded==null)core.Superseded=new Dictionary<int,long>();
+            if(old.Superseded!=null)foreach(var entry in old.Superseded)core.Superseded[entry.Key]=entry.Value;
+            for(int i=0;i<old.Route.Length;i++)if(old.Stones[i]>0)core.Superseded[old.Route[i]]=old.Stones[i];
+            old.StandDown();r.Forts.Remove(old);return true;
+        }
         Fort BuildRings(Entry e,City city,WorldTile center,int offset,out Works shop){
             var r=e.R;
             var inner=r.Forts.Find(x=>x.City==city.id&&x.Layer==DefenceLine.Inner);
             var outer=r.Forts.Find(x=>x.City==city.id&&x.Layer==DefenceLine.Curtain&&x.Belt==0);
             if(outer?.Route!=null&&outer.Cells==null)outer.Prepare((x,y)=>TerrainOf(x,y,city));
             int people=city.getPopulationPeople();
-            bool start=r.Tech[4]>=2&&people>=8;
+            bool start=r.Tech[4]>=2&&people>=(r.Lineage.Family==3?60:24)&&!city.isInDanger();
             // Preserve existing curtains. A long unfinished project with no
             // protection yet may get a separate core, never financed by salvage.
             if(inner==null&&start&&(r.Tick+offset)%17==0&&
@@ -495,9 +546,10 @@ namespace Tides.Naval
                 else if(outer==null){outer=new Fort{City=city.id};r.Forts.Add(outer);}
             }
             if(inner!=null&&(inner.Cells==null||inner.SurveyAt<=r.Tick||inner.Report==null||
-                inner.Recheck&&(inner.CompleteLine()||inner.Rest>0)))SurveyInner(city,center,inner,r);
+                inner.Recheck&&inner.Rest==0&&inner.RebuildDelay==0&&(r.Tick+offset)%11==0&&inner.CompleteLine()))SurveyInner(city,center,inner,r);
+            if(RetireMaze(r,city,outer,inner))outer=null;
             bool sealedRing=inner!=null&&inner.Stones!=null&&inner.CompleteLine();
-            bool expand=inner!=null&&inner.ExpansionReady(people,start&&city.hasAnyFood()&&city.amount_wood>=4,city.isInDanger());
+            bool expand=r.Lineage.Family!=3&&inner!=null&&inner.ExpansionReady(people,start&&city.hasAnyFood()&&city.amount_wood>=4,city.isInDanger());
             if(outer==null&&expand&&(r.Tick+offset)%31==0){
                 var next=new Fort{City=city.id};
                 Survey(city,center,next,r,inner);
@@ -518,7 +570,7 @@ namespace Tides.Naval
                 if(outer.Route!=null){
                     if(priority&&outer.Rest==0)outer.StandDown();
                     else WorkRing(e,city,outer,offset,priority?null:shop);
-                    if(!priority){ExpandCity(e,city,center,outer,offset,people);MaintainWorks(e,city,center,outer,offset);}
+                    if(!priority&&r.Lineage.Family!=3){ExpandCity(e,city,center,outer,offset,people);MaintainWorks(e,city,center,outer,offset);}
                 }
             }
             return focus;

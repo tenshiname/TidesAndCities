@@ -23,12 +23,17 @@ namespace Tides.Naval
         }
         void OrderMotor(Entry e){
             var r=e.R;int age=e.Army.Age;
-            if(age<4||r.Tick<r.MotorNext||r.Motors.Count>=Realm.VehicleLimit(e.Army.Total,e.War))return;
+            if(age<3||r.Tick<r.MotorNext||!r.HasSlot(RigKind.Ram,e.Army.Total,e.War))return;
             foreach(var b in r.Shops){
-                if(b.Tier<4||b.X<0||b.Relocating)continue;
+                if(b.Tier<3||b.X<0||b.Relocating)continue;
                 var town=e.K.cities.Find(t=>t.id==b.City);
                 if(town==null||town.isInDanger()||!town.hasAnyFood())continue;
-                var kind=r.NextRig(Math.Min(b.Tier,age));
+                var weapon=Rig.BatteryAt(Math.Min(b.Tier,age));
+                int artillery=0;bool modern=false;
+                foreach(var v0 in r.Motors)if(v0.Siege){artillery++;if(v0.Kind==weapon)modern=true;}
+                bool need=e.War&&(!modern||artillery<Math.Min(3,1+e.Army.Total/90));
+                if(!need&&Math.Min(b.Tier,age)<4)continue;
+                var kind=need?weapon:r.NextRig(Math.Min(b.Tier,age));
                 if(b.Parts<=Rig.Cost(kind)||r.Motors.Exists(m=>m.City==b.City&&m.Build>0))continue;
                 for(int i=-2;i<=3;i++)for(int j=-2;j<=3;j++){
                     if(i>=0&&i<=1&&j>=0&&j<=1)continue;
@@ -48,11 +53,11 @@ namespace Tides.Naval
         void AssignDriver(Entry e,Rig v){
             var place=Tile(v.X,v.Y);if(!Land(place)){v.HP=0;return;}
             Actor best=null;int score=int.MaxValue;
-            foreach(var a in e.K.getUnits()){
+            foreach(var a in e.Troops){
                 if(!AvailableDriver(a,e)||dispatched.Contains(a.getID()))continue;
                 int d=D(place,a.current_tile);
                 if(d>3600||!place.isSameIsland(a.current_tile))continue;
-                var desired=v.Kind==RigKind.Gun?Arm.Sapper:Arm.Wing;
+                var desired=v.Kind==RigKind.Gun||v.Siege?Arm.Sapper:Arm.Wing;
                 if(d>2&&v.Fetch==a.getID()&&clock<v.Until)d-=5000;
                 else if(d>2&&v.Fetch==a.getID()&&clock<v.Until+15)continue;
                 else if(d>2&&FieldDoctrine.Branch(a.getID(),e.Army.Age)!=desired)d+=24;
@@ -93,6 +98,13 @@ namespace Tides.Naval
                     }
                     if(v.Advance(active))FieldNote(e,v.Name()+" · 出厂",Tile(v.X,v.Y));
                     if(v.Build>0)continue;
+                    var yard=v.Siege&&v.Driver<0?Garage(e,v):null;
+                    if(v.Siege&&v.Driver<0&&(v.Empty()||v.HP*4<v.Life()||SiegeGoal(e,v)==null)&&
+                        (yard==null||D(Tile(v.X,v.Y),Tile(yard.X,yard.Y))<=25)){
+                        v.Status=yard==null?"就地停放":"工坊待命";
+                        if((v.HP<v.Life()||v.Empty())&&(clock+v.Number)%5==0&&v.Service(Garage(e,v)))v.Status="整补";
+                        continue;
+                    }
                     if(v.Driver<0)AssignDriver(e,v);
                     if(v.HP>0&&v.Cool==0&&(v.Empty()||v.HP*2<v.Life()||!e.War&&v.HP<v.Life())&&
                         (clock+v.Number)%5==0&&v.Service(Garage(e,v)))v.Status="整补";

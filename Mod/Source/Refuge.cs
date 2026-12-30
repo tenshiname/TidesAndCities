@@ -68,7 +68,7 @@ namespace Tides.Naval {
                            TaxiManager.getRequestForActor(a)!=null||Assigned(e,a))continue;
                         var place=havens[(int)(a.getID()%havens.Count)];
                         if(!a.current_tile.isSameIsland(place)||InsideRing(line,a.current_tile)&&!AlertAt(e,a.current_tile))continue;
-                        if(D(place,a.current_tile)<6)continue;
+                        if(D(place,a.current_tile)<6||a.is_moving&&(clock/3+a.getID())%5!=0)continue;
                         a.goTo(place);shelterOrders++;
                         if(--budget<=0)return;
                         if(++issued>=16)break;

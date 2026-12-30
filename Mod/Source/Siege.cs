@@ -34,10 +34,20 @@ namespace Tides.Naval
         }
         readonly HashSet<Kingdom> raiders=new HashSet<Kingdom>();
         int shoreIndexTick=-1;
+        // A collision in the 64-bit mask only costs a full search; diplomacy
+        // and line of sight are still verified on the exact actors.
+        readonly Dictionary<int,ulong> warCells=new Dictionary<int,ulong>();
+        bool NearArmy(Entry e,WorldTile p,int radius){
+            if(shoreIndexTick!=clock)return true;
+            for(int x=(p.x-radius)>>4;x<=(p.x+radius)>>4;x++)
+            for(int y=(p.y-radius)>>4;y<=(p.y+radius)>>4;y++)
+                if(warCells.TryGetValue(Site.Key(x,y),out ulong ids)&&(ids&e.Opponents)!=0)return true;
+            return false;
+        }
         void IndexShoreUnits()
         {
             if(shoreIndexTick==clock)return;
-            shoreIndexTick=clock;shelled.Clear();
+            shoreIndexTick=clock;shelled.Clear();warCells.Clear();
             foreach(var bucket in shoreUnits.Values)bucket.Clear();
             foreach(var k in raiders)foreach(var unit in k.getUnits()){
                 if(!Live(unit)||unit.kingdom!=k||unit.asset.is_boat||unit.asset.flying||unit.isInsideSomething()||!Land(unit.current_tile))continue;
@@ -49,6 +59,8 @@ namespace Tides.Naval
             foreach(var unit in e.Troops){
                 if(!Soldier(unit,e.K)||!Land(unit.current_tile))continue;
                 var t=unit.current_tile;int key=Site.Key(t.x>>4,t.y>>4);
+                warCells.TryGetValue(key,out ulong mask);
+                warCells[key]=mask|(1UL<<(int)(e.K.id&63));
                 List<Actor> bucket;
                 if(!shoreUnits.TryGetValue(key,out bucket))shoreUnits[key]=bucket=new List<Actor>();
                 bucket.Add(unit);

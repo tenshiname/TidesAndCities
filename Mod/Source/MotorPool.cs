@@ -4,16 +4,18 @@ using Newtonsoft.Json;
 
 namespace Tides.Naval
 {
-    public enum RigKind { Rider, Car, Tank, Gun }
+    public enum RigKind { Rider, Car, Tank, Gun, Ram, Catapult, Cannon, Howitzer, Rail }
     // A hull is paid for once. Neither its lifetime nor its serial number belongs
     // to its driver. No Actor references go into kingdom data.
     public sealed class Rig
     {
-        public static readonly string[] Names={"骑兵","装甲侦察车","主战坦克","自行火炮"};
-        static readonly int[] unlock={4,7,8,9},price={2,4,7,8},labour={5,9,14,17};
-        static readonly int[] integrity={48,105,210,115},magazine={0,18,12,8},reach={2,7,10,15};
-        static readonly int[] rate={3,2,4,6},power={12,13,31,38},screen={45,67,85,60};
+        public static readonly string[] Names={"骑兵","装甲侦察车","主战坦克","自行火炮","冲车","投石机","攻城炮","榴弹炮","电磁重炮"};
+        static readonly int[] unlock={4,7,8,9,3,4,6,8,10},price={2,4,7,8,3,4,5,7,10},labour={5,9,14,17,8,10,11,13,18};
+        static readonly int[] integrity={48,105,210,115,96,82,115,135,170},magazine={0,18,12,8,0,8,10,12,9},reach={2,7,10,15,3,7,10,13,17};
+        static readonly int[] rate={3,2,4,6,3,5,4,5,5},power={12,13,31,38,24,28,41,56,83},screen={45,67,85,60,50,24,31,40,52};
         public RigKind Kind;
+        [JsonIgnore] public bool Siege=> (int)Kind>=4;
+        public static RigKind BatteryAt(int era)=>era>=10?RigKind.Rail:era>=8?RigKind.Howitzer:era>=6?RigKind.Cannon:era>=4?RigKind.Catapult:RigKind.Ram;
         public int Number,Year,Tier,X,Y,HP,Ammo,Build,Cool,Frags,Shots;
         public long City,Driver=-1;
         [JsonIgnore] public string Status="待命";
@@ -27,9 +29,9 @@ namespace Tides.Naval
         public int Clip(){return magazine[(int)Kind];}
         public int Range(){return reach[(int)Kind];}
         public string Name(){return Names[(int)Kind]+" #"+Number;}
-        public bool Empty(){return Kind!=RigKind.Rider&&Ammo==0;}
+        public bool Empty(){return Clip()>0&&Ammo==0;}
         public bool Valid(){
-            if((int)Kind<0||(int)Kind>3||Tier<Need(Kind)||Tier>10)return false;
+            if((int)Kind<0||(int)Kind>8||Tier<Need(Kind)||Tier>10)return false;
             return Number>0&&X>=0&&Y>=0&&HP>0&&HP<=Life()&&Ammo>=0&&Ammo<=Clip()&&
                 Cool>=0&&Cool<=6&&Build>=0&&Build<=Time(Kind)&&Shots>=0&&Frags>=0&&(Build==0||Driver<0);
         }
@@ -70,8 +72,8 @@ namespace Tides.Naval
         }
         public int Fire(int d2,bool wall){
             if(Driver<0||Build>0||HP<=0||Cool>0||Empty()||d2>Range()*Range()||
-               Kind==RigKind.Gun&&d2<16||wall&&Kind!=RigKind.Tank&&Kind!=RigKind.Gun)return 0;
-            if(Kind!=RigKind.Rider)Ammo--;
+               Kind==RigKind.Gun&&d2<16||wall&&Kind!=RigKind.Tank&&Kind!=RigKind.Gun&&!Siege||!wall&&Siege)return 0;
+            if(Clip()>0)Ammo--;
             Cool=rate[(int)Kind];Shots++;
             int hit=power[(int)Kind]+(Tier-Need(Kind))*2;
             return wall?hit*2/3:hit;
@@ -95,6 +97,12 @@ namespace Tides.Naval
                     throw new FormatException("Motor record");
         }
         public static int VehicleLimit(int troops,bool war){return Math.Min(32,troops/(war?4:7));}
+        public bool HasSlot(RigKind kind,int troops,bool war){
+            int cap=VehicleLimit(troops,war);
+            if(Motors.Count<cap)return true;
+            // One emergency battery, not a new slot per era.
+            return war&&cap>=2&&Motors.Count==cap&&(int)kind>=4&&!Motors.Exists(v=>v.Siege);
+        }
         public RigKind NextRig(int tier){
             if(tier<7)return RigKind.Rider;
             if(tier<8)return RigKind.Car;
@@ -112,7 +120,7 @@ namespace Tides.Naval
         public Rig CommissionRig(Works b,RigKind kind,int x,int y,int troops,bool war){
             int age=FieldDoctrine.Age(Tech);
             if(b==null||b.X<0||b.Relocating||Math.Min(b.Tier,age)<Rig.Need(kind)||x<0||y<0||
-                Tick<MotorNext||Motors.Count>=VehicleLimit(troops,war)||Motors.Exists(m=>m.City==b.City&&m.Build>0)||
+                Tick<MotorNext||!HasSlot(kind,troops,war)||Motors.Exists(m=>m.City==b.City&&m.Build>0)||
                 b.Parts<=Rig.Cost(kind)||!b.Spend(Rig.Cost(kind)))return null;
             var v=new Rig{Kind=kind,City=b.City,Number=++MotorSerial,Tier=age,X=x,Y=y,Year=1+Tick/60,Build=Rig.Time(kind)};
             v.HP=v.Life();v.Ammo=v.Clip();Motors.Add(v);MotorNext=Tick+(war?12:26);

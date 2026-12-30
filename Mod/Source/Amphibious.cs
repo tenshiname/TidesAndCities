@@ -17,6 +17,13 @@ namespace Tides.Naval
             if(available<4||era<3)return 0;
             return Math.Min(available/2,Math.Min(12,2+era));
         }
+        // Don't count the entire home army as landed strength. A relief mission to
+        // an existing foothold is different from an unsupported first wave.
+        public static bool CanLand(int wave,int guards,int lead,bool foothold){
+            if(wave<2)return false;
+            int power=wave*(10+Math.Max(-4,Math.Min(6,lead*2)));
+            return guards*6<=power+(foothold?60:0);
+        }
         public static int BeachValue(int voyage,int inland,int wall,bool defended,bool sameIsland)
         {
             return (int)Math.Sqrt(voyage)+2*(int)Math.Sqrt(inland)+wall*3+(defended?130:0)+(sameIsland?160:0);

@@ -55,7 +55,7 @@ namespace Tides.Naval {
             if(!f.Siege)return SideName(f.A)+" 与 "+SideName(f.B)+" 交战";
             return (states.TryGetValue(f.A,out var e)?TownName(e,f.City):"边境")+"攻城战";
         }
-        string Totals(Front f){return f.Siege?"城墙受击 "+f.Blows+" 次 · 破口 "+f.Breaches+" 处":"交锋 "+f.Blows+" 次 · 迂回 "+f.Flanks+" · 撤离 "+f.Retreats;}
+        string Totals(Front f){return f.Siege?"城墙受击 "+f.Blows+" 次 · 破口 "+f.Breaches+" 处":f.Orders>0?"士气  "+f.Formation+"   交锋 "+f.Blows+" 次":"交锋 "+f.Blows+" 次 · 迂回 "+f.Flanks+" · 撤离 "+f.Retreats;}
         string SeaTotals(Engagement b){return "海战 #"+b.Id+" · 开火 "+b.Shots+" 次 · 命中 "+b.Hits+" 次 · 沉没 "+b.Sunk+" 艘";}
         void RecordNews(){
             for(int i=diary.Active.Count-1;i>=0;i--){

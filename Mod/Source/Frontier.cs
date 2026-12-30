@@ -182,6 +182,17 @@ namespace Tides.Naval
                     long old;Entry source;
                     if(previousCities.TryGetValue(city.id,out old)&&old!=r.Owner&&states.TryGetValue(old,out source)&&source.Error==null)
                     {
+                        if(fresh){
+                            var office=source.R.DistrictLife(city.id)?.Office;
+                            string cause=office==null?"无上期记录":("上期忠诚 "+(office.Native+office.Effect)+" · 治理 "+office.Effect+" · "+office.Reason);
+                            var t=city.getTile();
+                            bool partition=source.R.PartitionTick>=0&&source.R.Tick-source.R.PartitionTick<=2;
+                            if(partition)r.PartitionTick=r.Tick;
+                            string change=city.name+" 脱离 "+source.Name+"，归入 "+e.Name+" · "+
+                                (partition?source.R.Succession+" · ":"")+cause;
+                            Signal(e,change);Signal(source,change);r.Founding=change;
+                            if(t!=null)diary.Add(clock,NewsKind.City,r.Owner,city.id,t.x,t.y,change);
+                        }
                         r.TakeCity(source.R,city.id,fresh);
                     }
                     previousCities[city.id]=r.Owner;
@@ -233,18 +244,12 @@ namespace Tides.Naval
             }
         }
         static readonly System.Reflection.FieldInfo ShipData=AccessTools.Field(typeof(Actor),"data");
-        static readonly string[] titles={"晨星","听潮","长风","破阵","白鹭","归帆","飞虹","海鬼"};
         static void Fit(Actor a,Vessel v,Blueprint b,bool launched=false)
         {
             var data=(ActorData)ShipData.GetValue(a);
-            if(launched||string.IsNullOrEmpty(data.name))
-            {
-                var title=titles[(int)b.Hull.Duty];
-                var root=b.Name.Split('·')[0].Replace("级","");
-                if(root=="通型"||root==title)root=b.Hull.Type;
-                data.name=title+"·"+root+" "+v.Number.ToString("D3");
-            }
-            v.CallSign=data.name;
+            if(launched||v.AwaitingName||string.IsNullOrEmpty(data.name)||data.name==v.PreviousName)
+                data.name=string.IsNullOrEmpty(v.CallSign)?b.Hull.Type+" "+v.Number:v.CallSign;
+            v.PreviousName=null;v.AwaitingName=false;v.CallSign=data.name;
             int hp=b.Hp*3,max=a.getMaxHealth();
             if(max!=hp&&max>0&&a.getHealth()>0)ScaleHull(a,a.getHealth(),max,hp);
         }

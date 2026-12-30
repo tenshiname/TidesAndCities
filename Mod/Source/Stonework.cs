@@ -34,7 +34,7 @@ namespace Tides.Naval
             if(Stones[i]!=id||life<=0)
             {
                 Stones[i]=0;
-                Recheck=true;
+                Recheck=true;RebuildDelay=System.Math.Max(84,RebuildDelay);
                 if(Hp[j]>0){
                     Rest=8;
                     if(Suppressed==null)Suppressed=new int[Tier.Length];
@@ -44,7 +44,7 @@ namespace Tides.Naval
                 }
                 return true;
             }
-            if(life<Hp[j]){Hp[j]=life;Rest=8;}
+            if(life<Hp[j]){Hp[j]=life;Rest=8;RebuildDelay=System.Math.Max(18,RebuildDelay);}
             return false;
         }
         public static int Frame(int tier,bool gate,bool tower,bool gun,bool vertical,bool damaged)

@@ -11,10 +11,40 @@ namespace Tides.Naval
         public string Text;
         public bool Sent;
     }
+    internal enum Stance { Line, Envelop, Commit, Withdraw, Pursue }
+    // Momentum belongs to the local engagement. The order is held for several
+    // ticks so that one reinforcement cannot reverse the entire formation.
+    internal sealed class Wing {
+        internal Stance Order;
+        internal int Morale=70,Men,Until,Reserves;
+        internal string Label=>Order==Stance.Envelop?"包抄":Order==Stance.Commit?"投入预备队":
+            Order==Stance.Withdraw?"撤退":Order==Stance.Pursue?"追击":"列阵";
+        internal void Assess(int now,int strength,int enemy,int fit,int race,bool hungry){
+            int loss=Men==0?0:Math.Max(0,Men-strength)*100/Men;
+            Men=strength;
+            int ratio=Math.Min(160,100*strength/Math.Max(1,enemy));
+            int aim=fit/2+ratio/4+(race==3?9:race==2?6:0)-(hungry?18:0);
+            Morale=Math.Max(0,Math.Min(100,(Morale*2+aim)/3-Math.Min(32,loss/2)));
+            if(Morale<=26||ratio<40&&fit<55){Order=Stance.Withdraw;Until=now+10;}
+            else if(now>=Until){
+                Order=Morale<43||ratio<80?Stance.Commit:ratio>=(race==3?98:race==2?135:115)?Stance.Envelop:Stance.Line;
+                Until=now+6;
+            }
+            Reserves=Order==Stance.Withdraw||Order==Stance.Commit?0:strength/(race==3?8:race==2?4:5);
+        }
+        internal void Chase(Wing foe,int now){
+            if(foe.Order==Stance.Withdraw&&Order!=Stance.Withdraw&&Morale>=50&&Men>=foe.Men){
+                Order=Stance.Pursue;Until=now+6;Reserves=0;
+            }
+        }
+    }
     internal sealed class Front {
+        public readonly Wing Left=new Wing(),Right=new Wing();
+        public int NextPlan,Orders,Reserves;
+        public string Formation=>Left.Label+" "+Left.Morale+"  /  "+Right.Label+" "+Right.Morale;
         public long A,B,UnitA,UnitB,City;
         public int Id,Last,X,Y,Blows,Damage,Breaches,First,Retreats,Flanks;
-        public string Stage=>Siege?(Breaches>0?"防线突破":Damage>100?"强攻城垣":"围攻"):Retreats>Flanks&&Retreats>2?"撤离重整":Flanks>1?"侧翼包抄":Blows>=25?"混战":"接敌";
+        public string Stage=>Siege?(Breaches>0?"防线突破":Damage>100?"强攻城垣":"围攻"):Orders>0?Left.Label+" · "+Right.Label:Retreats>Flanks&&Retreats>2?"撤离重整":Flanks>1?"侧翼包抄":Blows>=25?"混战":"接敌";
         public bool Announced;
         public bool Siege=>City>=0;
     }

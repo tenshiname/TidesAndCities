@@ -42,7 +42,8 @@ namespace Tides.Naval {
                     var front=Hotspot(v);
                     VisitSite(front?.X??v.X,front?.Y??v.Y,v.Name+" · "+v.GoalName,front);
                 }
-                if(Chip(761,503,351,61,"查看战报",Slate,Paper,"host:report")){filter=0;GoDesk(28);}
+                if(Chip(761,503,351,61,"查看战报",Slate,Paper,"host:report")){FileReport(v.Name+" · "+v.GoalName,v.Phase+"    增援 "+v.Wave+" 批    已到 "+v.Sent+" / "+v.Budget+" 人    破口 "+v.Breaks+" 处",
+                        v.Start,clock,v.X,v.Y,0,v.Invader);GoDesk(28);}
                 PrintAt(24,588,1088,42,"兵力按全国统计，增援含定居者",Muted,15,true);
                 return;
             }

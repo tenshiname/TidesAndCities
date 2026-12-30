@@ -6,11 +6,12 @@ namespace Tides.Naval
 {
     public sealed class PlanRecord
     {
-        public string HullId;
+        public string HullId,Lead;
+        public bool Launched;
         public int Revision,Guns,Plate,Drive,Stores;
         public PlanRecord(){}
         public PlanRecord(Blueprint p)
-        { HullId=p.Hull.Type; Revision=p.Revision; Guns=p.Guns; Plate=p.Plate; Drive=p.Drive; Stores=p.Stores; }
+        { Lead=p.Lead; HullId=p.Hull.Type; Revision=p.Revision; Guns=p.Guns; Plate=p.Plate; Drive=p.Drive; Stores=p.Stores; }
         public Blueprint Read(long id)
         {
             Hull h=Array.Find(Yard.Hulls,x=>x.Type==HullId);
@@ -52,7 +53,8 @@ namespace Tides.Naval
         public long Id,Home;
         public bool NavalBerth;
         public int Class,Number,Ammo,Cooldown,Fire,Leak,Engine,Sorties,Retrofit;
-        public string CallSign;
+        public string CallSign,PreviousName;
+        public bool AwaitingName;
         public List<string> Log=new List<string>();
         public int Hits,Sunk;
         public int Jammed;
@@ -75,6 +77,8 @@ namespace Tides.Naval
         public Treasury Fiscal=new Treasury();
         public long Owner;
         public int[] Tech=new int[6];
+        public string Founding,Succession;
+        public int PartitionTick=-1,CrownTick=-1;
         public int Research=-1,Progress,Tick,Credits=30,Serial,Goods,Lessons,Repairs;
         public string Note="初建聚落";
         public List<PlanRecord> Archive=new List<PlanRecord>();
@@ -108,13 +112,14 @@ namespace Tides.Naval
             {
                 var p=saved.Read(id);
                 if(!keys.Add(p.Key))throw new FormatException("Duplicate class");
-                r.Plans.Add(p);r.Designer.Restore(p);
+                r.Enrol(p,saved);r.Designer.Restore(p);
             }
             r.CheckPatterns();
             var actors=new HashSet<long>();
             foreach(var v in r.Ships)
                 if(!actors.Add(v.Id)||v.Class<0||v.Class>=r.Plans.Count||v.Number>r.Serial||v.Ammo<0||v.Jammed<0||v.Jammed>6||v.Defence<0||v.Defence>3)
                     throw new FormatException("Corrupt ship");
+            r.ReadPennants();
             if(r.Order!=null && (r.Order.Class<0||r.Order.Class>=r.Plans.Count||r.Order.Cost!=r.Plans[r.Order.Class].Cost))
                 throw new FormatException("Corrupt order");
             foreach(var f in r.Forts)if(f==null||f.Level<0||f.Level>10||f.Work<0||f.Work>2||!f.Valid())throw new FormatException("Corrupt fort");
@@ -177,7 +182,7 @@ namespace Tides.Naval
             if(p==null)return -1;
             int old=Plans.FindLastIndex(x=>x.SameFit(p));
             if(old>=0)return old;
-            Plans.Add(p);Archive.Add(new PlanRecord(p));
+            Enrol(p);
             Note="定型 "+p.Name;
             return Plans.Count-1;
         }
@@ -236,7 +241,8 @@ namespace Tides.Naval
             if(existing!=null)return existing;
             var p=Plans[index];
             var ship=new Vessel{Id=actor,Home=port,Number=++Serial,Class=index,Ammo=p.Ammo,Sorties=3};
-            Ships.Add(ship);Note=p.Name+" #"+Serial+" 入役";
+            ship.CallSign=Christen(ship);ship.AwaitingName=true;
+            Ships.Add(ship);Note=ship.CallSign+" 入役";
             return ship;
         }
         public Vessel Launch(long actor)

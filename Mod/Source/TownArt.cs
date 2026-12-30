@@ -121,7 +121,43 @@ namespace Tides.Naval
         {
             var a=new TownArt(24,18);
             int sand=0xc7b783,olive=0x78865b,shade=0x43563d,khaki=0xaab77a;
-            if(kind==RigKind.Rider){
+            if((int)kind>=5){
+                bool bow=kind==RigKind.Catapult,rail=kind==RigKind.Rail;
+                int shell=damaged?clay:bow?board:rail?0x4b7690:kind==RigKind.Howitzer?olive:0x69647b;
+                a.B(1,3,19,4,line);a.B(2,4,17,2,shell);a.B(2,6,15,1,damaged?timber:steel);
+                for(int x=3;x<=14;x+=11){
+                    a.B(x,0,6,6,line);a.B(x+1,1,4,4,bow?board:shade);
+                    a.B(x+2,move?2:1,2,move?2:3,steel);
+                }
+                if(bow){
+                    for(int i=0;i<8;i++){
+                        a.B(5+i/2,6+i,3,1,timber);a.B(14-i/2,6+i,2,1,board);
+                        a.B(3+i*2,15-i,3,2,line);a.B(3+i*2,16-i,2,1,straw);
+                    }
+                    a.B(1,13,6,2,board);a.B(2,15,4,3,steel);a.B(10,11,2,2,ice);
+                }else{
+                    a.B(4,6,11,5,line);a.B(5,7,9,3,shell);
+                    for(int i=0;i<12;i++){
+                        int dy=kind==RigKind.Howitzer?i/2:i/4;
+                        a.B(11+i,8+dy,1,4,line);a.B(11+i,9+dy,1,2,i%4==0?steel:shell);
+                        if(rail)a.B(11+i,10+dy,1,1,0x7be9ff);
+                    }
+                    a.B(3,7,2,6,line);a.B(4,8,1,5,steel);
+                }
+                if(native){a.B(6,10,4,4,line);a.B(7,11,2,2,sand);a.B(6,13,4,1,blue);}
+            }else if(kind==RigKind.Ram){
+                a.B(1,3,19,4,line);a.B(2,4,17,2,board);
+                for(int x=3;x<=15;x+=12){
+                    a.B(x,4,2,9,timber);a.B(x,6,1,7,straw);
+                    a.B(x-1,0,5,5,line);a.B(x,1,3,3,clay);a.B(x+1,move?1:2,1,1,ice);
+                }
+                a.B(1,11,19,2,line);a.B(3,13,15,2,timber);a.B(5,15,11,1,straw);
+                for(int x=2;x<19;x+=3)a.B(x,12,2,2,damaged?clay:steel);
+                a.B(7,8,1,4,steel);a.B(13,8,1,4,steel);
+                int ram=move?3:1;a.B(ram,6,19,3,line);a.B(ram+1,7,17,1,board);
+                a.B(ram+17,6,4,4,steel);a.B(ram+19,7,2,3,ice);
+                if(native){a.B(8,14,4,4,line);a.B(9,15,2,2,sand);a.B(8,17,5,1,blue);}
+            }else if(kind==RigKind.Rider){
                 // Four hooves, articulated gait, saddle, small rider and lance.
                 for(int i=0;i<4;i++){
                     int x=5+(i/2)*9+(i%2)*2;

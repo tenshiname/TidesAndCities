@@ -83,7 +83,10 @@ namespace Tides.Naval
         void RetireOldLine(Fort f)
         {
             if(f.Superseded==null||f.Superseded.Count==0||f.Rest>0||f.Stones==null)return;
-            for(int i=0;i<f.Route.Length;i++)if(!f.Intact(i)||!managedSites.Contains(f.Route[i]))return;
+            if(f.RebuildDelay>0||f.ContactUntil>clock)return;
+            int done=0;
+            for(int i=0;i<f.Route.Length;i++)if(f.Intact(i)&&managedSites.Contains(f.Route[i]))done++;
+            if(3*done<2*f.Route.Length&&f.Layer!=DefenceLine.Inner)return;
             reclaim.Clear();
             foreach(var pair in f.Superseded){
                 var tile=Point(pair.Key);
@@ -91,7 +94,7 @@ namespace Tides.Naval
                 if(!managedSites.Contains(pair.Key)&&tile!=null&&(tile.zone_city!=null&&tile.zone_city.id==f.City||tile.zone_city==null)&&
                     Stone(b)&&b.getID()==pair.Value)BreakStone(b);
                 reclaim.Add(pair.Key);
-                if(reclaim.Count>=4)break;
+                if(reclaim.Count>=(f.Layer==DefenceLine.Inner?8:4))break;
             }
             foreach(int key in reclaim)f.Superseded.Remove(key);
             if(f.Superseded.Count==0)f.Superseded=null;
@@ -116,10 +119,17 @@ namespace Tides.Naval
                         f.Stones[i]=0;continue;
                     }
                     if(f.Stones[i]==0||!f.Terrain[i]||!managedSites.Add(key))continue;
+                    // The read pass already validated these IDs this tick. Only
+                    // migrate art periodically on untouched and fully paid walls.
+                    if(residentLoad>=3500&&f.Stones[i]>0&&f.Rest==0&&f.RebuildDelay==0&&!f.Recheck&&
+                        f.Hp[part]==f.Strength(part)&&(clock+i)%7!=0)continue;
                     var t=Point(key);
                     if(!WallGround(t,f))continue;
                     var b=t.building;
                     if(b==null){
+                        if(f.Stones[i]>0){
+                            f.Stones[i]=0;f.Recheck=true;f.RebuildDelay=Math.Max(84,f.RebuildDelay);continue;
+                        }
                         b=PlaceStone(World.world.buildings,wallAsset,t,false,false,BuildPlacingType.New);
                         if(b==null)continue;
                     }
@@ -129,6 +139,7 @@ namespace Tides.Naval
                     if(f.Stones[i]<0)f.Recheck=true;
                     f.Stones[i]=b.getID();
                     if(b.getHealth()!=hp)b.setHealth(hp,false);
+                    else if(residentLoad>=3500&&f.Rest==0&&!f.Recheck&&(clock+i)%7!=0)continue;
                     bool vertical=Stone(Tile(c.X,c.Y+1)?.building)||Stone(Tile(c.X,c.Y-1)?.building);
                     bool battered=hp*2<f.Strength(part);
                     bool special=f.Earthwork||f.Layer==DefenceLine.Redoubt&&c.Corner&&f.Tier[part]>=7&&!batteries.Contains(key);
@@ -142,8 +153,8 @@ namespace Tides.Naval
                 }
             }
             // Do this after every active town has registered its new perimeter.
-            foreach(var e in current)if(e.Error==null&&!e.War)
-                foreach(var f in e.R.Forts)if(f.Cells!=null)RetireOldLine(f);
+            foreach(var e in current)if(e.Error==null)
+                foreach(var f in e.R.Forts)if(f.Cells!=null&&f.Superseded!=null&&CouncilCity(e,f.City)?.isInDanger()==false)RetireOldLine(f);
         }
     }
 }

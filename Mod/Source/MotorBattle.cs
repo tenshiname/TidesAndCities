@@ -5,6 +5,7 @@ namespace Tides.Naval
     public sealed partial class TidesRuntime
     {
         Actor MotorTarget(Entry e,Rig v,WorldTile t){
+            if(!e.UnderRaid&&!NearArmy(e,t,18))return null;
             int best=int.MaxValue;Actor target=null;
             for(int x=(v.X-18)>>4;x<=(v.X+18)>>4;x++)
             for(int y=(v.Y-18)>>4;y<=(v.Y+18)>>4;y++){
@@ -31,7 +32,7 @@ namespace Tides.Naval
             return target;
         }
         bool MotorSiege(Entry e,Rig v,WorldTile from){
-            if(blocking==null||v.Kind==RigKind.Rider||v.Kind==RigKind.Car)return false;
+            if(v.Cool>0||v.Empty()||blocking==null||v.Kind==RigKind.Rider||v.Kind==RigKind.Car)return false;
             Barrier choice=null;WorldTile site=null;
             int best=int.MaxValue,range=v.Range();
             for(int y=-range;y<=range;y++)for(int x=-range;x<=range;x++){
@@ -42,16 +43,18 @@ namespace Tides.Naval
                 if(score>=best||!FieldLane(from,p))continue;
                 choice=b;site=p;best=score;
             }
-            if(choice==null)return false;
+            if(choice==null||choice.Fort.Primary&&(InsideRing(choice.Fort,from)||Opening(choice.Fort,from)!=null))return false;
             int hit=v.Fire(D(from,site),true);if(hit<=0)return false;
             var f=choice.Fort;var cell=choice.Cell;int before=f.Hp[cell.Part];
             f.Assault(cell.Part,cell.Gate,states[choice.Owner].R.Impact(cell.Gate,hit));
             bool breach=f.Hp[cell.Part]==0;
             if(breach){breachCount++;e.R.BreachReward();}
-            WallImpact(f,cell,before-f.Hp[cell.Part],true);e.Army.Strikes++;
+            WallImpact(f,cell,before-f.Hp[cell.Part],v.Kind!=RigKind.Ram);e.Army.Strikes++;
             v.Status=breach?"打开缺口":"炮击城防";
             FieldNote(e,v.Name()+" · "+v.Status+" −"+(before-f.Hp[cell.Part]),site);
-            MotorFlash(v,site);return true;
+            if(v.Kind==RigKind.Ram){v.Status=breach?"城门突破":"冲撞";engineSalvos++;SoundAt(v.X,v.Y,Cue.Ram);}
+            else {if(v.Siege)engineSalvos++;MotorFlash(v,site);}
+            return true;
         }
         void MotorFlash(Rig v,WorldTile p){
             v.Left=p.x<v.X;
@@ -82,6 +85,35 @@ namespace Tides.Naval
             }
             return false;
         }
+        WorldTile SiegeGoal(Entry e,Rig v){
+            var p=e.R.Council;
+            if(!e.War||p.Aim!=WarAim.March||!states.TryGetValue(p.Enemy,out var enemy))return null;
+            var city=CouncilCity(enemy,p.Target);var t=Tile(v.X,v.Y);
+            if(t==null||city?.getTile()==null||!city.getTile().isSameIsland(t))return null;
+            foreach(var f in enemy.R.Forts)if(f.City==city.id&&f.Primary&&f.Cells!=null&&f.CountBuilt()>0&&
+                !InsideRing(f,t)&&Opening(f,t)==null)return Approach(enemy,city,t,out _);
+            return null;
+        }
+        void DriveEngine(Entry e,Actor driver,Rig v){
+            // A crew already in contact can complete its blow even when
+            // the theatre changes from March to Relief on this very tick.
+            if(e.War&&4*v.HP>=v.Life()&&MotorSiege(e,v,driver.current_tile))return;
+            var goal=SiegeGoal(e,v);
+            if(goal!=null&&!v.Empty()&&4*v.HP>=v.Life()){
+                if(D(driver.current_tile,goal)<=v.Range()*v.Range()&&v.Cool>0){v.Status="装填";return;}
+                v.Status="向城门推进";
+                if(!driver.is_moving||(clock+v.Number)%7==0)Send(driver,goal,1);
+                return;
+            }
+            var yard=Garage(e,v);v.Status="返回工坊";
+            if(yard!=null&&D(driver.current_tile,Tile(yard.X,yard.Y))>16){
+                if(!driver.is_moving||clock%7==0)Send(driver,Tile(yard.X,yard.Y),3);
+                return;
+            }
+            if(driver.current_tile.hasBuilding()&&yard!=null){Send(driver,Tile(yard.X,yard.Y),0);return;}
+            v.Status="停放";mounted.Remove(v.Driver);dispatched.Remove(v.Driver);v.Driver=v.Fetch=-1;
+            if(yard!=null)v.Service(yard);
+        }
         void MotorActions(){
             IndexShoreUnits();
             foreach(var e in current)if(e.Error==null)
@@ -89,6 +121,7 @@ namespace Tides.Naval
                 if(v.Driver<0||v.HP<=0)continue;
                 var a=World.world.units.get(v.Driver);if(!Soldier(a,e.K))continue;
                 var t=a.current_tile;
+                if(v.Siege){DriveEngine(e,a,v);continue;}
                 if(v.Empty()||v.HP*4<v.Life()){
                     var b=Garage(e,v);
                     v.Status=b==null?"缺少补给点":"回厂整补";

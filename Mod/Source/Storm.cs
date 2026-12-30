@@ -15,7 +15,6 @@ namespace Tides.Naval
         }
         readonly Dictionary<int,BatteryCrew> teams=new Dictionary<int,BatteryCrew>();
         readonly List<int> obsolete=new List<int>();
-        readonly List<int[]> engines=new List<int[]>();
         readonly HashSet<int> wallBlocks=new HashSet<int>();
         bool OpenApproach(WorldTile from,WorldTile center)
         {
@@ -66,7 +65,7 @@ namespace Tides.Naval
                 // Target the far lip instead of stopping outside the breach.
                 int sx=Math.Sign(f.X-c.X),sy=Math.Sign(f.Y-c.Y);
                 if(Math.Abs(f.X-c.X)>=Math.Abs(f.Y-c.Y))sy=0;else sx=0;
-                if(dx*sx+dy*sy<0)continue;
+                if(dx*sx+dy*sy<0&&d>9)continue;
                 var exit=Tile(c.X+sx,c.Y+sy);
                 if(!Land(exit)||exit.hasBuilding()||!exit.isSameIsland(from))continue;
                 best=exit;cost=d;
@@ -78,34 +77,16 @@ namespace Tides.Naval
             if(destination==null)return false;
             attacker.goTo(destination);siegeDetail.Add(attacker);return true;
         }
-        Actor FindGunner(BatteryCrew crew,WorldTile target,int era){
-            int reach=FieldDoctrine.Reach(era);
-            if(reach<=2||era<6&&crew.Wall.Cell.Gate)return null;
-            IndexShoreUnits();Actor result=null;int best=reach*reach;
-            for(int x=(target.x-reach)>>4;x<=(target.x+reach)>>4;x++)
-            for(int y=(target.y-reach)>>4;y<=(target.y+reach)>>4;y++){
-                List<Actor> units;
-                if(!shoreUnits.TryGetValue(Site.Key(x,y),out units))continue;
-                foreach(var u in units){
-                    if(!Live(u)||u.kingdom==null||u.kingdom.id!=crew.Owner||siegeDetail.Contains(u)||dispatched.Contains(u.getID())||
-                        FieldDoctrine.Branch(u.getID(),era)!=Arm.Sapper||Assigned(states[crew.Owner],u))continue;
-                    int d=D(u.current_tile,target);
-                    if(d>best||!u.current_tile.isSameIsland(target)||!FieldLane(u.current_tile,target))continue;
-                    result=u;best=d;
-                }
-            }
-            return result;
-        }
         void LandSieges()
         {
-            engines.Clear();obsolete.Clear();
+            obsolete.Clear();
             foreach(var team in teams.Values){team.Men=0;team.Lead=team.Engineer=null;team.Screen=false;}
             if(blocking!=null)
             foreach(var e in current)if(e.Error==null&&e.War)
             {
                 foreach(var a in e.Troops)
                 {
-                    if(!Soldier(a,e.K)||dispatched.Contains(a.getID())||Assigned(e,a)||!Land(a.current_tile))continue;
+                    if(!Soldier(a,e.K)||spear.Contains(a.getID())||dispatched.Contains(a.getID())||Assigned(e,a)||!Land(a.current_tile))continue;
                     var t=a.current_tile;
                     if(!wallBlocks.Contains(Site.Key(t.x>>3,t.y>>3)))continue;
                     Barrier hit=null;int key=0,best=int.MaxValue;
@@ -118,7 +99,7 @@ namespace Tides.Naval
                         hit=b;key=b.Fort.Route[b.Fort.First(b.Cell.Part)];best=score;
                     }
                     if(hit==null)continue;
-                    if((clock+a.getID())%4==0&&ExploitGap(a,hit))continue;
+                    if(EnemyInReach(a,3)!=null||hit.Fort.Primary&&Divert(a,hit))continue;
                     if(e.Army.Age<3||e.R.Tech[4]<3){
                         // Troops halted just short of a gate have no engine.
                         // Queue a contact strike, not a second independent attack.
@@ -149,10 +130,6 @@ namespace Tides.Naval
                 if(!states.TryGetValue(b.Owner,out owner)||!Hostile(g.Owner,b.Owner)||fort.Hp[g.Part]<=0)continue;
                 var faction=states[g.Owner];int tech=faction.Army.Age;
                 var cell=b.Cell;var site=Tile(cell.X,cell.Y);
-                if(g.Engineer==null){
-                    g.Engineer=FindGunner(g,site,tech);
-                    if(g.Engineer!=null){siegeDetail.Add(g.Engineer);g.Men++;}
-                }
                 if(g.Men<2){
                     if((clock+g.Lead.getID())%3==0){
                         lock(impacts)if(!impacts.ContainsKey(g.Lead))impacts.Add(g.Lead,b);
@@ -160,38 +137,32 @@ namespace Tides.Naval
                     obsolete.Add(pair.Key);continue;
                 }
                 g.Turns++;
-                bool trained=g.Engineer!=null;
-                var machine=FieldDoctrine.Machine(tech,trained,cell.Gate);
-                var start=trained?g.Engineer.current_tile:g.Lead.current_tile;
-                // Only a ranged siege piece consumes ammunition. A ram must
-                // get into contact and hold a crew together under fire.
-                if(machine==Train.Ram){
-                    if(D(start,site)>8||g.Turns<3)continue;
-                }else if(g.Turns%3==0&&!DrawRounds(faction,g.Engineer??g.Lead,tech>=6?2:1))continue;
-                engines.Add(new[]{start.x,start.y,cell.X,cell.Y,tech,g.Turns,(int)machine});
-                if(g.Turns%3!=0)continue;
+                var start=g.Lead.current_tile;
+                // Unmounted infantry have to work at the masonry. Ranged hits go through Rig.Fire.
+                if(D(start,site)>8||g.Turns%3!=0)continue;
+                bool trained=g.Engineer!=null&&D(g.Engineer.current_tile,site)<=8;
                 int guard=0;
                 foreach(var defender in owner.Troops)
                 {
                     if(!Soldier(defender,owner.K)||D(defender.current_tile,site)>49||!FieldLane(defender.current_tile,site))continue;
                     guard++;if(guard==4)break;
                 }
-                int blow=FieldDoctrine.SiegeForce(g.Men,tech,guard,cell.Gate,g.Turns,trained,g.Screen);
+                int blow=FieldDoctrine.SiegeForce(g.Men,tech,guard,cell.Gate,g.Turns,false,g.Screen)+(trained?2:0);
                 var train=Carried(faction,g.Lead);if(train!=null)blow=train.Strength(blow);
                 int before=fort.Hp[g.Part];
-                blow=Fort.Ram(blow,trained,fort.Tier[g.Part]);
+                blow=Math.Max(2,Fort.Ram(blow,trained,fort.Tier[g.Part])*(tech<=4?3:2)/4);
                 fort.Contact(clock,cell);fort.StormHits++;
                 fort.Assault(g.Part,cell.Gate,owner.R.Impact(cell.Gate,blow));
-                WallImpact(fort,cell,before-fort.Hp[g.Part],true);
-                SoundAt(start.x,start.y,machine==Train.Ram?Cue.Ram:machine==Train.Thrower?Cue.Bolt:Cue.Gun);
+                WallImpact(fort,cell,before-fort.Hp[g.Part],false);
+                SoundAt(start.x,start.y,Cue.Ram);
                 faction.Army.Strikes++;
-                FieldNote(faction,FieldDoctrine.Machine(machine)+" · "+TownName(owner,fort.City)+
+                FieldNote(faction,(cell.Gate?"步兵攻门":"步兵凿墙")+" · "+TownName(owner,fort.City)+
                     (cell.Gate?" 城门":" 城墙")+" −"+(before-fort.Hp[g.Part]),site);
                 owner.R.Note=TownName(owner,fort.City)+" 遭围攻 · "+g.Men+" 人 · 墙段 "+fort.Hp[g.Part]+"/"+fort.Strength(g.Part);
                 if(guard>0&&!g.Lead.is_invincible)
                 {
                     fort.ReturnFire(clock,fort.Tier[g.Part]);
-                    g.Lead.changeHealth(-Math.Max(1,Math.Min(12,guard*2+fort.Tier[g.Part]/2)-(g.Screen?2:0)));
+                    HurtTroop(g.Lead,Math.Max(1,Math.Min(8,guard+fort.Tier[g.Part]/2)-(g.Screen?2:0)));
                     if(g.Lead.getHealth()<=0)g.Lead.checkDeath();
                 }
                 if(fort.Hp[g.Part]!=0)continue;
@@ -206,7 +177,7 @@ namespace Tides.Naval
                     Remember(j.Rows,(clock/60+1)+"年  "+attackers.Name+" · "+info,24);changedWars.Add(war);
                 }
                 foreach(var a in attackers.Troops)if(Soldier(a,attackers.K)&&D(a.current_tile,site)<=16&&
-                    !dispatched.Contains(a.getID())&&!Assigned(attackers,a))a.goTo(site);
+                    !dispatched.Contains(a.getID())&&!Assigned(attackers,a))a.goTo(BreachExit(fort,a.current_tile,100)??site);
             }
             foreach(int key in obsolete)teams.Remove(key);
         }
