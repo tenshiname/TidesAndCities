@@ -9,6 +9,7 @@ namespace Tides.Naval
         public long Nation,City;
         public int X,Y,Tick,Action,Times=1;
         public string Text;
+        public BattleSheet Sheet;
         public bool Sent;
     }
     internal enum Stance { Line, Envelop, Commit, Withdraw, Pursue }
@@ -38,7 +39,34 @@ namespace Tides.Naval
             }
         }
     }
+    internal sealed class BattleSheet {
+        internal string Title,Summary,Left,Right,Detail,Last;
+        internal int Start,End,A,B;
+    }
+    internal sealed class Casualties {
+        readonly HashSet<long> hurt=new HashSet<long>(),dead=new HashSet<long>();
+        internal int Killed=>dead.Count;
+        internal int Wounded=>hurt.Count;
+        internal int Total=>Killed+Wounded;
+        internal int Damage;
+        internal void Accept(long id,int amount,bool killed){
+            if(amount<=0||dead.Contains(id))return;
+            Damage+=amount;
+            if(killed){hurt.Remove(id);dead.Add(id);}else hurt.Add(id);
+        }
+    }
     internal sealed class Front {
+        public readonly Casualties LossA=new Casualties(),LossB=new Casualties();
+        public int Fire,Shells;
+        public string Recent,NameA,NameB,Town;
+        public int FirstGap=-1;
+        public void Loss(long nation,long id,int hp,bool killed,string source){
+            if(nation!=A&&nation!=B)return;
+            (nation==A?LossA:LossB).Accept(id,hp,killed);
+            if(source=="枪击")Fire++;
+            if(source=="车炮"||source=="舰炮"||source=="塔射")Shells++;
+            Recent=source+" · "+(nation==A?"甲":"乙")+"方"+(killed?"阵亡":"受击")+"  −"+hp;
+        }
         public readonly Wing Left=new Wing(),Right=new Wing();
         public int NextPlan,Orders,Reserves;
         public string Formation=>Left.Label+" "+Left.Morale+"  /  "+Right.Label+" "+Right.Morale;
@@ -66,7 +94,7 @@ namespace Tides.Naval
                 f=new Front{First=now,Id=++serial,A=a,B=b,City=town};Active.Add(f);
             }
             f.X=x;f.Y=y;f.Last=now;f.Blows++;f.Damage+=amount;
-            if(breach)f.Breaches++;
+            if(breach){f.Breaches++;if(f.FirstGap<0)f.FirstGap=now;}
             if(a==f.A){f.UnitA=unit;f.UnitB=target;}else{f.UnitB=unit;f.UnitA=target;}
             return f;
         }

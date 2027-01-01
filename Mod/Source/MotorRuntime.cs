@@ -119,10 +119,12 @@ namespace Tides.Naval
             if(victim==null||victim.is_invincible||!mounted.TryGetValue(victim.getID(),out v)||v.HP<=0)return 0;
             return v.Absorb(amount,pierce);
         }
-        void HurtTroop(Actor a,int damage,bool piercing=false){
+        void HurtTroop(Actor a,int damage,bool piercing=false,long side=-1,string source=null){
             if(!Live(a)||a.is_invincible||damage<=0)return;
+            var hit=BeforeImpact(a,side,0,source);
             int hp=damage-AbsorbRig(a,damage,piercing);
             if(hp>0)a.changeHealth(-Math.Min(hp,a.getHealth()));
+            AfterWeapon(a,hit);
             if(a.getHealth()<=0)a.checkDeath();
         }
         void RetireMotors(){

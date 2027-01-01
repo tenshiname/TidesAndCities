@@ -170,7 +170,7 @@ namespace Tides.Naval
         static bool CaptureInside(City __instance,Actor __0,ref int __1)
         {
             var map=live?.blocking;
-            if(map==null||__1<=0||__0==null||__0.asset==null||__0.asset.flying||
+            if(map==null||__instance?.data==null||__1<=0||__0==null||__0.asset==null||__0.asset.flying||
                __0.asset.ignore_blocks||__0.asset.is_boat||__0.kingdom==null)return true;
             var from=__0.current_tile;var center=__instance.getTile();
             if(from==null||center==null)return true;
@@ -180,7 +180,11 @@ namespace Tides.Naval
         int Occupation(City city,Actor soldier,int points){
             var map=blocking;var from=soldier.current_tile;var center=city.getTile();
             var enemy=soldier.kingdom;
-            if(map==null||from==null||center==null||enemy==null||points<=0)return points;
+            if(map==null||from==null||center==null||city?.data==null||enemy?.data==null||points<=0)return points;
+            // A capital can change hands and dispose its old kingdom during the same
+            // native zone pass. Never consult that kingdom or its obsolete wall index.
+            if(!wallOwners.TryGetValue(city.id,out var e)||e.Error!=null||e.K?.data==null||
+                e.K==enemy||!e.K.cities.Contains(city))return points;
             int dx=center.x-from.x,dy=center.y-from.y,n=Math.Max(Math.Abs(dx),Math.Abs(dy));
             for(int i=1;i<n;i++){
                 var t=Tile(Fort.Sample(from.x,dx,i,n),Fort.Sample(from.y,dy,i,n));
@@ -192,7 +196,6 @@ namespace Tides.Naval
             // this benefit to a drawing, an empty tower or a distant fort.
             int dist=D(from,center);
             if(dist<=25)return points;
-            if(!wallOwners.TryGetValue(city.id,out var e)||e.Error!=null||e.K==enemy)return points;
             foreach(var f in e.R.Forts){
                 if(f.City!=city.id||!f.Primary)continue;
                 if(f.RequiresAdvance(clock,dist)&&Hostile(e.K.id,enemy.id)){
@@ -292,7 +295,7 @@ namespace Tides.Naval
                         f.Assault(cell.Part,false,Math.Max(2,impact)+(cell.Gate?2:0));
                     else f.Press(cell.Part,clock,impact);
                     assaultCount++;
-                    WallImpact(f,cell,before-f.Hp[cell.Part],false);
+                    WallImpact(f,cell,before-f.Hp[cell.Part],false,a.kingdom.id);
                     owner.R.Lineage.Inspire(1);
                     if(owner.R.Has(Art.Resolve)&&f.Hp[cell.Part]>0)f.Rest=6;
                     if(f.Hp[cell.Part]==0)
@@ -307,7 +310,7 @@ namespace Tides.Naval
                         }
                     }
                     else if(!a.is_invincible&&defenders>0&&(f.Tier[cell.Part]>3||(clock+a.getID())%3==0)){
-                        HurtTroop(a,Fort.Sally(defenders,f.Tier[cell.Part],owner.R.Has(Art.Thorn)));
+                        HurtTroop(a,Fort.Sally(defenders,f.Tier[cell.Part],owner.R.Has(Art.Thorn)),false,owner.K.id,"守军反击");
                         f.ReturnFire(clock,f.Tier[cell.Part]);
                     }
                 }

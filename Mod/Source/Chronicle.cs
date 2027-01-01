@@ -45,7 +45,7 @@ namespace Tides.Naval
         War Conflict(long x,long y)
         {
             Entry a,b;
-            if(!states.TryGetValue(x,out a)||!states.TryGetValue(y,out b))return null;
+            if(!states.TryGetValue(x,out a)||!states.TryGetValue(y,out b)||a.K?.data==null||b.K?.data==null)return null;
             return World.world.wars.getWar(a.K,b.K,false);
         }
         static void Remember(List<string> log,string message,int cap)
@@ -75,7 +75,7 @@ namespace Tides.Naval
                 var j=ReadLog(w);if(!arrival)j.Shots++;if(damage>0)j.Hits++;
                 j.Last=clock;Remember(j.Rows,line,24);changedWars.Add(w);
             }
-            actions.Record(clock,w==null?-1:w.id,nation,b.Nation,a,b,damage>0,arrival);
+            actions.Record(clock,w==null?-1:w.id,nation,b.Nation,a,b,damage>0,arrival).Latest=line;
         }
         void ReportCombat()
         {
@@ -96,9 +96,14 @@ namespace Tides.Naval
             lastImpact.Remove(id);
             Engagement nearest=null;
             foreach(var battle in actions.Active)if(battle.Saw(id)&&(nearest==null||battle.Last>nearest.Last))nearest=battle;
-            if(nearest!=null)nearest.Sunk++;
+            if(nearest!=null){
+                nearest.Sunk++;
+                if(victim.Nation==nearest.SideA)nearest.LostA++;
+                else if(victim.Nation==nearest.SideB)nearest.LostB++;
+            }
             var w=Conflict(victim.Nation,enemy);lastEnemy.Remove(id);
             string line=(1+clock/60)+"年  "+states[victim.Nation].Name+" · "+victim.Ship.CallSign+"  沉没";
+            if(nearest!=null)nearest.Latest=line;
             Remember(liveEvents,line,32);
             long gun;
             if(lastGunner.TryGetValue(id,out gun))
@@ -135,8 +140,8 @@ namespace Tides.Naval
                 showLedger=!showLedger;dirty=true;return;
             }
             if(!showLedger){ActionList();return;}
-            Metric(24,65,255,"开火",j==null?rounds.ToString():j.Shots.ToString(),Paper);
-            Metric(298,65,255,"命中",j==null?hits.ToString():j.Hits.ToString(),Mint);
+            Metric(24,65,255,war==null?"开火":"进攻方阵亡",war!=null?war.getDeadAttackers().ToString():j==null?rounds.ToString():j.Shots.ToString(),Paper);
+            Metric(298,65,255,war==null?"命中":"防守方阵亡",war!=null?war.getDeadDefenders().ToString():j==null?hits.ToString():j.Hits.ToString(),Mint);
             Metric(572,65,255,j==null?"在途":"进攻方沉没",j==null?admiral.Fire.Active.Count.ToString():j.LostA.ToString(),Gold);
             Metric(846,65,255,j==null?"当前舰队":"防守方沉没",j==null?admiral.Groups.Count.ToString():j.LostB.ToString(),Gold);
             Block(new Rect(24,155,1077,486),Sea);

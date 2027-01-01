@@ -15,7 +15,7 @@ namespace Tides.Naval {
         float nextTip;
         bool scanned,newsOn=true,logUnavailable;
         void ClearDiary(){
-            hostWar=null;CancelLanding();expeditionNote="";
+            routeBook=-1;hostWar=null;CancelLanding();expeditionNote="";
             reading.Clear();detailsOn=false;
             diary.Clear();featured.Clear();erasSeen.Clear();surveyed.Clear();hullsSeen.Clear();scanned=false;
             filter=linePage=guidePage=0;nextTip=0;trail.Clear();CloseTrip(false);HideHint();
@@ -43,16 +43,22 @@ namespace Tides.Naval {
                 Debug.LogWarning("[Tides] world log unavailable: "+ex.Message);
             }
         }
-        void NoteWall(Fort f,WallCell c,int amount,bool breach){
+        void NoteWall(Fort f,WallCell c,int amount,bool breach,long side){
             if(f.City<0)return;
             long nation=-1;
             foreach(var e in current)if(e.Error==null&&e.R.Forts.Contains(f)){nation=e.R.Owner;break;}
-            var v=diary.Hit(clock,nation,-1,f.City,c.X,c.Y,0,0,amount,breach);
+            var v=diary.Hit(clock,nation,side,f.City,c.X,c.Y,0,0,amount,breach);
+            if(v!=null&&v.NameA==null)FrontName(v);
             if(CampaignLive&&hostWar.Goal==f.City){hostWar.Damage+=amount;if(breach)hostWar.Breaks++;}
             if(v!=null&&breach)diary.Add(clock,NewsKind.Breach,nation,f.City,c.X,c.Y,FrontName(v)+" · 防线被击穿",v.Id);
         }
         string FrontName(Front f){
-            if(!f.Siege)return SideName(f.A)+" 与 "+SideName(f.B)+" 交战";
+            f.NameA=f.NameA??SideName(f.A);f.NameB=f.NameB??SideName(f.B);
+            if(!f.Siege)return f.NameA+" 与 "+f.NameB+" 交战";
+            if(f.Town!=null)return f.Town;
+            return f.Town=FortTitle(f);
+        }
+        string FortTitle(Front f){
             return (states.TryGetValue(f.A,out var e)?TownName(e,f.City):"边境")+"攻城战";
         }
         string Totals(Front f){return f.Siege?"城墙受击 "+f.Blows+" 次 · 破口 "+f.Breaches+" 处":f.Orders>0?"士气  "+f.Formation+"   交锋 "+f.Blows+" 次":"交锋 "+f.Blows+" 次 · 迂回 "+f.Flanks+" · 撤离 "+f.Retreats;}
@@ -60,21 +66,28 @@ namespace Tides.Naval {
         void RecordNews(){
             for(int i=diary.Active.Count-1;i>=0;i--){
                 var f=diary.Active[i];
+                if(f.NameA==null)FrontName(f);
                 if(clock-f.Last>WorldDiary.Quiet){
-                    if(f.Announced)diary.Add(clock,NewsKind.Result,f.A,f.City,f.X,f.Y,FrontName(f)+" 停火 · "+Totals(f),f.Id);
+                    if(f.Announced){
+                        var sheet=Sheet(f);
+                        diary.Add(clock,NewsKind.Result,f.A,f.City,f.X,f.Y,sheet.Title+" · 伤亡 "+sheet.A+" : "+sheet.B,f.Id);
+                        diary.Lines[0].Sheet=sheet;
+                        var war=Conflict(f.A,f.B);
+                        if(war!=null){var j=ReadLog(war);Remember(j.Rows,sheet.Title+" · 伤亡 "+sheet.A+" : "+sheet.B+"   "+sheet.Summary,24);changedWars.Add(war);}
+                    }
                     diary.Active.RemoveAt(i);
-                }else if(!f.Announced&&(f.Siege||f.Blows>=5)){
+                }else if(!f.Announced&&(f.Siege||f.Blows>=5||f.LossA.Killed+f.LossB.Killed>0)){
                     f.Announced=true;
                     diary.Add(clock,f.Siege?NewsKind.Siege:NewsKind.Field,f.A,f.City,f.X,f.Y,FrontName(f),f.Id);
                 }
             }
             for(int i=featured.Count-1;i>=0;i--){
                 var b=featured[i];if(actions.Active.Contains(b))continue;
-                diary.Add(clock,NewsKind.Result,b.SideA,-1,b.X,b.Y,SeaTotals(b),-b.Id);
+                diary.Add(clock,NewsKind.Result,b.SideA,-1,b.X,b.Y,SeaTotals(b),-b.Id);diary.Lines[0].Sheet=Sheet(b);
                 featured.RemoveAt(i);
             }
             foreach(var b in actions.Active)if(b.Count>=6&&!featured.Contains(b)){
-                featured.Add(b);
+                featured.Add(b);b.NameA=SideName(b.SideA);b.NameB=SideName(b.SideB);
                 diary.Add(clock,NewsKind.Fleet,b.SideA,-1,b.X,b.Y,SideName(b.SideA)+" 与 "+SideName(b.SideB)+" 爆发舰队会战",-b.Id);
             }
             if(!scanned)foreach(var v in fleet)hullsSeen.Add(v.Plan.Hull.Type);

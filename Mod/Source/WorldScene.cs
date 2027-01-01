@@ -100,7 +100,7 @@ namespace Tides.Naval
                     BuildTown();sceneClock=clock;
                 }
                 effects.Count=0;
-                if(h>0)PaintSeas(camera.pixelHeight/(2*h));
+                if(h>0){PaintSeas(camera.pixelHeight/(2*h));DrawOccupation(camera.pixelHeight/(2*h));}
                 if(h>0&&camera.pixelHeight/(2*h)>4)DrawEffects(camera.pixelHeight/(2*h));
                 if(h>0&&camera.pixelHeight/(2*h)>1.6f)DrawOars(camera.pixelHeight/(2*h));
                 effects.End();

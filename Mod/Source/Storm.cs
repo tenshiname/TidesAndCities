@@ -166,7 +166,7 @@ namespace Tides.Naval
                 blow=Math.Max(2,Fort.Ram(blow,trained,fort.Tier[g.Part])*(tech<=4?3:2)/4);
                 fort.Contact(clock,cell);fort.StormHits++;
                 fort.Assault(g.Part,cell.Gate,owner.R.Impact(cell.Gate,blow));
-                WallImpact(fort,cell,before-fort.Hp[g.Part],false);
+                WallImpact(fort,cell,before-fort.Hp[g.Part],false,faction.K.id);
                 SoundAt(start.x,start.y,Cue.Ram);
                 faction.Army.Strikes++;
                 FieldNote(faction,(cell.Gate?"步兵攻门":"步兵凿墙")+" · "+TownName(owner,fort.City)+
@@ -175,7 +175,7 @@ namespace Tides.Naval
                 if(guard>0&&!g.Lead.is_invincible)
                 {
                     fort.ReturnFire(clock,fort.Tier[g.Part]);
-                    HurtTroop(g.Lead,Math.Max(1,Math.Min(8,guard+fort.Tier[g.Part]/2)-(g.Screen?2:0)));
+                    HurtTroop(g.Lead,Math.Max(1,Math.Min(8,guard+fort.Tier[g.Part]/2)-(g.Screen?2:0)),false,owner.K.id,"守军反击");
                     if(g.Lead.getHealth()<=0)g.Lead.checkDeath();
                 }
                 if(fort.Hp[g.Part]!=0)continue;

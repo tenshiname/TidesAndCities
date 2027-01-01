@@ -21,7 +21,7 @@ namespace Tides.Naval
         Sprite Make(string name,float baseY,float ppu=8)
         {
             var t=new Texture2D(w,h,TextureFormat.RGBA32,false){filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp,name=name};
-            t.SetPixels32(data);t.Apply(false,!name.StartsWith("Tides/Civic/")&&!name.StartsWith("Tides/Wall/")&&name!="Tides/Battery");
+            t.SetPixels32(data);t.Apply(false,!name.StartsWith("Tides/Arms/")&&!name.StartsWith("Tides/Civic/")&&!name.StartsWith("Tides/Wall/")&&name!="Tides/Battery");
             var s=Sprite.Create(t,new Rect(0,0,w,h),new Vector2(.5f,baseY/h),ppu,0,SpriteMeshType.FullRect);
             s.name=name;return s;
         }

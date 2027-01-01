@@ -12,7 +12,9 @@ namespace Tides.Naval
             PrintAt(82,7,348,39,"陆军编制   ·   "+Knowledge.Ages[age-1],Gold,20);
             PrintAt(389,7,153,39,"载具  "+e.R.Motors.Count,Paper,16);
             Block(new Rect(18,58,614,492),Sea);
-            PrintAt(39,73,315,33,"可战兵力    "+r.Total+" 人",Gold,19);
+            int rifles=0;
+            foreach(var unit in e.Troops)if(Soldier(unit,e.K)&&Issued(unit)>0)rifles++;
+            PrintAt(39,73,346,33,"可战 "+r.Total+" 人    持枪 "+rifles+" 人",Gold,19);
             PrintAt(392,73,215,33,e.War?"作战中":"和平时期",e.War?Gold:Mint,16,true);
             Actor a=armyFocus<0?null:World.world.units.get(armyFocus);
             bool focus=Soldier(a,e.K);

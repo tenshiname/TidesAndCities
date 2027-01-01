@@ -94,7 +94,7 @@ namespace Tides.Naval
                 var j=ReadLog(war);j.Shots++;j.Hits++;j.Last=clock;
                 Remember(j.Rows,line,24);changedWars.Add(war);
             }
-            actions.Record(clock,war==null?-1:war.id,a.Nation,enemy,a,null,true,false,true);
+            actions.Record(clock,war==null?-1:war.id,a.Nation,enemy,a,null,true,false,true).Latest=line;
             if(a.Plan.Hull.Era>=7)coastalFire.Add(new[]{a.X,a.Y,x,y});
             else TraceBeach(a,x,y);
             SoundAt(a.X,a.Y,a.Plan.Hull.Era<7?Cue.Bow:Cue.Gun);
@@ -107,7 +107,7 @@ namespace Tides.Naval
             int damage=Littoral.Volley(a,d,u.getMaxHealth());
             if(damage==0)return false;
             damage=Math.Min(damage,u.getHealth());shelled.Add(u);
-            HurtTroop(u,damage);
+            HurtTroop(u,damage,false,a.Nation,"舰炮");
             if(Live(u))u.stopMovement();
             troopFire++;
             ShoreReport(a,enemy,a.Ship.Task+" · "+SideName(enemy)+" −"+damage,t.x,t.y);
@@ -142,7 +142,7 @@ namespace Tides.Naval
                 breachCount++;
                 for(int i=chosen.First(cell.Part);i<chosen.End(cell.Part);i++)batteries.Remove(chosen.Route[i]);
             }
-            WallImpact(chosen,cell,damage,true);wallFire++;
+            WallImpact(chosen,cell,damage,true,a.Nation);wallFire++;
             ShoreReport(a,target.K.id,TownName(target,chosen.City)+(breach?" 海防线被击穿":" 压制岸防")+" −"+damage,cell.X,cell.Y);
             return true;
         }

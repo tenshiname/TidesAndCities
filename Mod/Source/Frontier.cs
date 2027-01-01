@@ -20,7 +20,8 @@ namespace Tides.Naval
                 prefix:new HarmonyMethod(typeof(TidesRuntime),nameof(SeparateBerth)));
             h.Patch(AccessTools.Method(typeof(Actor),"tryToAttack"),prefix:new HarmonyMethod(typeof(TidesRuntime),nameof(ShipAttack)));
             foreach(var t in new[]{typeof(Actor),typeof(Building)})
-                h.Patch(AccessTools.Method(t,"getHit"),prefix:new HarmonyMethod(typeof(TidesRuntime),nameof(InterceptWall)));
+                h.Patch(AccessTools.Method(t,"getHit"),prefix:new HarmonyMethod(typeof(TidesRuntime),nameof(InterceptWall)),
+                    postfix:new HarmonyMethod(typeof(TidesRuntime),nameof(AfterWeapon)));
         }
         static readonly System.Reflection.FieldInfo BoatOwner=AccessTools.Field(typeof(Boat),"actor");
         static readonly Action<Actor> LeaveCarrier=(Action<Actor>)Delegate.CreateDelegate(typeof(Action<Actor>),AccessTools.Method(typeof(Actor),"exitBoat"));
@@ -102,9 +103,14 @@ namespace Tides.Naval
             // Vanilla boat archery ignores class, range and ammunition. Fleet.Step owns combat.
             return live==null||__instance.asset==null||!__instance.asset.is_boat&&!live.Driving(__instance);
         }
-        static void InterceptWall(BaseSimObject __instance,ref float __0,AttackType __2,BaseSimObject __3)
+        static void InterceptWall(BaseSimObject __instance,ref float __0,AttackType __2,BaseSimObject __3,out Impact __state)
         {
+            __state=default;
             if(live==null||__3==null||__0<=0||(__2!=AttackType.Weapon&&__2!=AttackType.Explosion))return;
+            if(__instance is Actor unit&&__3 is Actor attacker&&attacker.kingdom!=null&&unit.kingdom!=null&&
+                unit.is_profession_warrior&&attacker.is_profession_warrior&&unit.kingdom!=attacker.kingdom&&
+                live.Hostile(attacker.kingdom.id,unit.kingdom.id))
+                __state=live.BeforeImpact(unit,attacker.kingdom.id,attacker.getID(),Issued(attacker)>0?"枪击":"交锋");
             CoverFirst(__instance,ref __0,__2,__3);
             if(__instance is Actor crew&&__0>=1&&live.Driving(crew)){
                 Entry side;
@@ -148,7 +154,7 @@ namespace Tides.Naval
                 int before=b.Fort.Hp[part];
                 if(blast)b.Fort.Assault(part,b.Cell.Gate,Math.Max(1,(int)(caught/4)));
                 else b.Fort.Press(part,sim.clock,Math.Max(1,(int)(caught/20)));
-                sim.WallImpact(b.Fort,b.Cell,before-b.Fort.Hp[part],false);
+                sim.WallImpact(b.Fort,b.Cell,before-b.Fort.Hp[part],false,__3.kingdom.id);
                 __0-=caught;return;
             }
         }

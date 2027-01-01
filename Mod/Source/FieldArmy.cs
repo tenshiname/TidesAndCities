@@ -36,7 +36,6 @@ namespace Tides.Naval
             int kit=Issued(from);
             if(kit>=6&&!close)percent+=4+(kit-6)*3;
             a.Army.Hits++;
-            diary.Hit(clock,a.R.Owner,b.R.Owner,-1,to.current_tile.x,to.current_tile.y,from.getID(),to.getID(),0,false);
             var train=Carried(a,from);
             if(train!=null)percent=train.Strength(percent);
             return damage*percent*.01f;
@@ -69,7 +68,7 @@ namespace Tides.Naval
                 foreach(var a in e.Troops){
                     if(!Soldier(a,e.K)||spear.Contains(a.getID())&&FieldDoctrine.Branch(a.getID(),age)!=Arm.Missile||dispatched.Contains(a.getID())||siegeDetail.Contains(a)||Assigned(e,a)||!Land(a.current_tile))continue;
                     long id=a.getID();Arm role=FieldDoctrine.Branch(id,age);
-                    int kit=age>=6&&role==Arm.Line?Issued(a):0;
+                    int kit=Issued(a);
                     bool issuedRifle=kit>=6;
                     if(issuedRifle)role=Arm.Missile;
                     bool fire=role==Arm.Missile&&(clock+id)%FieldDoctrine.Cycle(issuedRifle?kit:age)==0;
@@ -109,17 +108,17 @@ namespace Tides.Naval
                     if(foe==null)continue;
                     var p=foe.current_tile;int dist=D(t,p);
                     int hp=100*a.getHealth()/Math.Max(1,a.getMaxHealth());
-                    var order=FieldDoctrine.Order(role,age,hp,dist,screen,rear!=null&&D(rear.current_tile,p)<dist);
+                    var order=FieldDoctrine.Order(role,issuedRifle?kit:age,hp,dist,screen,rear!=null&&D(rear.current_tile,p)<dist);
                     int dx=Math.Sign(p.x-t.x),dy=Math.Sign(p.y-t.y);
                     if(order==Drill.Salvo&&fire&&DrawRounds(e,a,1)){
                         var enemy=states[foe.kingdom.id].Army;
                         int loss=FieldDoctrine.CoverDamage(age,enemy.Age,FieldDoctrine.Branch(foe.getID(),enemy.Age),screen,foe.getMaxHealth());
                         if(issuedRifle)loss=Math.Max(1,loss*(kit+1)/11);
                         loss=Math.Min(loss,foe.getHealth());shelled.Add(foe);
-                        fieldFire.Add(new[]{t.x,t.y,p.x,p.y,issuedRifle?kit:age});report.Volleys++;
-                        SoundAt(t.x,t.y,age<5?Cue.Bow:age<6?Cue.Bolt:Cue.Launch);
+                        fieldFire.Add(new[]{t.x,t.y,p.x,p.y,issuedRifle?kit:Math.Min(5,age)});report.Volleys++;
+                        SoundAt(t.x,t.y,issuedRifle?Cue.Gun:age<5?Cue.Bow:Cue.Bolt);
                         FieldNote(e,(issuedRifle?KitName(kit):FieldDoctrine.Kit(age,role))+(screen?" · 掩护齐射":" · 支援射击")+" −"+loss,p);
-                        HurtTroop(foe,loss);
+                        HurtTroop(foe,loss,false,e.K.id,issuedRifle?"枪击":"齐射");
                         continue;
                     }
                     if(issued>=12||TaxiManager.getRequestForActor(a)!=null)continue;

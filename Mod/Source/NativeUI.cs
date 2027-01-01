@@ -48,8 +48,8 @@ namespace Tides.Naval
             AddWorldSizes();
             LM.AddToCurrentLocale(LoyaltyKey,"地方治理");
             LM.AddToCurrentLocale(LoyaltyKey+"_strain","地方负担");
-            LM.AddToCurrentLocale(ArchiveId,"竹取的worldbox");
-            LM.AddToCurrentLocale(ArchiveId+" Title","竹取的worldbox");
+            LM.AddToCurrentLocale(ArchiveId,"奔流：海权与王冠");
+            LM.AddToCurrentLocale(ArchiveId+" Title","奔流：海权与王冠");
             archive=TidesWindow.CreateAndInit(ArchiveId,new Vector2(456,310));
             var asset=AssetManager.window_library.get(ArchiveId);
             if(asset!=null)asset.window_toolbar_enabled=false;
@@ -72,7 +72,7 @@ namespace Tides.Naval
             foreach(int index in new[]{0,19,1,17,6,28,30,31})
             {
                 string id="tides_tool_"+index;
-                LM.AddToCurrentLocale(id,"竹取 · "+(index==19?"城市":index==17?"防务":pages[index]));
+                LM.AddToCurrentLocale(id,"奔流 · "+(index==19?"城市":index==17?"防务":pages[index]));
                 LM.AddToCurrentLocale(id+"_description",index==30?"切换七种地图图层":index==31?"选择目标国与入侵地点":index==19?"城市演进、居民与地方治理":index==17?"战略、城防、陆军、载具和补给":index==28?"陆战、海战与历次战报":tips[index]);
                 var button=PowerButtonCreator.CreateSimpleButton(id,()=>OpenArchive(index),Badge(index==30?20:index==31?21:index==28?17:LinkArt(index)),tab.transform);
                 var before=tab.transform.Find("city_select");
@@ -151,7 +151,7 @@ namespace Tides.Naval
             int page=shortcuts[mode][slot];
             if(mode==3){
                 var war=SelectedMetas.selected_war;if(war==null)return;
-                focusWar=war.id;
+                focusWar=war.id;showLedger=true;
                 if(page==6){
                     int pick=current.FindIndex(e=>e.Error==null&&e.R.Ships.Count>0&&(war.isAttacker(e.K)||war.isDefender(e.K)));
                     if(pick<0)page=12;
@@ -297,7 +297,7 @@ namespace Tides.Naval
             if(mode==3)
             {
                 var j=ReadLog(SelectedMetas.selected_war);
-                legends[0].text=expanded?"海战损失\n"+j.LostA+" : "+j.LostB:"海战";
+                legends[0].text=expanded?"阵亡 攻 / 守\n"+SelectedMetas.selected_war.getDeadAttackers()+" : "+SelectedMetas.selected_war.getDeadDefenders():"战损";
                 if(!expanded)return;
                 legends[1].text="制海权\n"+(seaLayer?"图层开启":"查看海区");
                 legends[2].text="总览\n各国舰级";

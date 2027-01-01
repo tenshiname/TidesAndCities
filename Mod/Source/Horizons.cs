@@ -118,12 +118,30 @@ namespace Tides.Naval {
             PrintAt(x+93,y+50,w-103,31,hint,Paper,15);
             return click;
         }
+        long routeBook=-1;int routePage;
         void RealmPanel(Entry e){
+            if(routeBook==e.K.id){
+                PrintAt(42,23,990,55,e.Name+" · 外交范围     陆 "+RoadRange(e)+" 格    海 "+SailRange(e)+" 格",Gold,22);
+                PrintAt(42,80,1060,49,"一方可派使节即可接触。陆路从领土边缘算起，绕开第三国，可借道盟友；海路按开放港口间的航线计算。",Muted,15);
+                int n=0;
+                foreach(var other in current)if(other!=e&&other.Error==null){
+                    int i=n++-routePage*7;if(i<0||i>=7)continue;
+                    var ok=itineraries.TryGetValue(Treaty(e.K.id,other.K.id),out string path);
+                    PrintAt(46,142+i*54,451,47,other.Name,Paper,19);
+                    PrintAt(510,142+i*54,557,47,ok?path:"超出范围或无通路",ok?Mint:Muted,18);
+                }
+                if(Chip(37,550,285,54,"返回国家",Slate,Gold,"routes:back")){routeBook=-1;dirty=true;}
+                if(routePage>0&&Chip(362,550,285,54,"上一页",Slate,Paper,"routes:prev")){routePage--;dirty=true;}
+                if(n>(routePage+1)*7&&Chip(690,550,285,54,"下一页",Slate,Paper,"routes:next")){routePage++;dirty=true;}
+                return;
+            }
             var r=e.R;Panorama(e,9,275,e.War);
             Plaque(37,27,353,e.Name+" · "+Knowledge.Ages[r.NationalEra()-1],0,Gold);
             Plaque(37,216,232,"人口 "+e.K.getPopulationPeople()+" / "+e.K.getPopulationTotalPossible(),15,Paper);
             Plaque(278,216,198,"城市 "+e.K.cities.Count+" 座",16,Paper);
-            Plaque(485,216,412,"外交   陆 "+RoadRange(e)+" 格   海 "+SailRange(e)+" 格   可达 "+Diplomats(e)+" 国",4,Paper);
+            if(Chip(485,216,412,47,"外交   陆 "+RoadRange(e)+" 格   海 "+SailRange(e)+" 格   可达 "+Diplomats(e)+" 国",Teal,Paper,"home:routes")){
+                routeBook=e.K.id;routePage=0;dirty=true;
+            }
             if(Chip(907,215,188,48,"打开地图册",Teal,Mint,"home:atlas"))GoDesk(30);
             var town=r.DistrictLife(civicTown)??r.DistrictLife(e.Hub);
             var city=town==null?"等待建城":TownName(e,town.City);

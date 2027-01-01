@@ -11,6 +11,8 @@ namespace Tides.Naval {
         string filedTitle,filedSummary;
         int filedStart,filedEnd,filedX,filedY,filedId;long filedRealm;
         void FileReport(string title,string summary,int start,int end,int x,int y,int action,long nation=-1){
+            filedSheet=Lookup(action);
+            if(filedSheet!=null){title=filedSheet.Title;summary=filedSheet.Summary;start=filedSheet.Start;end=filedSheet.End;}
             filedTitle=title;filedSummary=summary;filedStart=start;filedEnd=end;filedX=x;filedY=y;filedId=action;filedRealm=nation;
             filter=3;linePage=0;dirty=true;
         }
@@ -20,7 +22,8 @@ namespace Tides.Naval {
             Block(new Rect(24,155,1083,113),Sea);
             PrintAt(56,164,1009,91,filedSummary,Paper,20);
             int y=283;
-            foreach(var n in diary.Lines){
+            if(filedSheet!=null)LossBars(filedSheet);
+            else foreach(var n in diary.Lines){
                 if(filedId!=0?n.Action!=filedId:filedRealm<0||n.Nation!=filedRealm||n.Tick<filedStart)continue;
                 PrintAt(52,y,1012,54,"第 "+n.Tick+" 轮    "+n.Text,Paper,16);
                 y+=58;if(y>475)break;
@@ -41,7 +44,7 @@ namespace Tides.Naval {
             if(filter==4){
                 foreach(var f in diary.Active)if(f.Announced)
                     reading.Add(new DispatchNote{Kind=f.Siege?NewsKind.Siege:NewsKind.Field,Tick=f.Last,Action=f.Id,City=f.City,
-                        Nation=f.A,X=f.X,Y=f.Y,Text=FrontName(f)+" · "+f.Stage+" · 交锋 "+f.Blows+" 次"});
+                        Nation=f.A,X=f.X,Y=f.Y,Text=FrontName(f)+" · "+f.Stage+" · 伤亡 "+f.LossA.Total+" : "+f.LossB.Total});
                 reading.Sort((a,b)=>diary.Active.Find(v=>v.Id==b.Action).Blows.CompareTo(diary.Active.Find(v=>v.Id==a.Action).Blows));
             }else foreach(var n in diary.Lines){
                 if(filter==1&&(n.Action==0||n.Kind==NewsKind.Result))continue;
@@ -69,7 +72,7 @@ namespace Tides.Naval {
                 PrintAt(91,y+37,137,29,Math.Max(0,clock-n.Tick)+" 轮前",Muted,14);
                 PrintAt(229,y+6,579,33,n.Text,Paper,18);
                 PrintAt(229,y+38,540,28,"位置  "+n.X+", "+n.Y+(n.Times>1?"    合并 "+n.Times+" 条":"")+(active?"     正在交战":""),active?Gold:Muted,14);
-                if(n.Kind==NewsKind.Result){
+                if(n.Kind==NewsKind.Result||active){
                     if(Chip(810,y+14,119,45,"读战报",Teal,Paper,"detail:result:"+n.Tick+":"+n.Action))
                         FileReport("战报 · "+SideName(n.Nation),n.Text,n.Tick,n.Tick,n.X,n.Y,n.Action,n.Nation);
                 }else if(n.City>=0&&states.TryGetValue(n.Nation,out var e)&&e.Error==null&&e.R.DistrictLife(n.City)!=null){

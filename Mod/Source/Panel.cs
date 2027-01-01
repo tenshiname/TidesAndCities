@@ -71,7 +71,7 @@ namespace Tides.Naval
             if(!global&&Chip(88,5,34,40,"◀",Slate,Gold))CountryAt(selected-1);
             if(!global&&Chip(272,5,34,40,"▶",Slate,Gold))CountryAt(selected+1);
             var e=current.Count>0?current[selected]:null;
-            PrintAt(global?88:124,5,global?218:146,40,section==30?"世界地图册":section>=28&&section<=29?"世界纪事":global?"世界海军":e==null?"竹取的worldbox":e.Name,Paper,16,true);
+            PrintAt(global?88:124,5,global?218:146,40,section==30?"世界地图册":section>=28&&section<=29?"世界纪事":global?"世界海军":e==null?"奔流：海权与王冠":e.Name,Paper,16,true);
             for(int i=0;i<DeskMap.Main.Length;i++){
                 int dest=DeskMap.Main[i];
                 if(Tab(313+i*96,4,92,DeskMap.Labels[i],mainArt[i],DeskMap.Group(section)==i,"main:"+dest)){

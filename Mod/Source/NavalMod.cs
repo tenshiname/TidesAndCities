@@ -11,13 +11,13 @@ namespace Tides.Naval
         protected override void OnModLoad()
         {
             gameObject.AddComponent<TidesRuntime>().EnableWalls();
-            TidesRuntime.RegisterGovernment();
+            TidesRuntime.RegisterGovernment();TidesRuntime.RegisterArsenal();
             TidesRuntime.AddWorldSizes();
             TidesRuntime.RegisterHost();TidesRuntime.DiplomacyHooks();
             new HarmonyLib.Harmony("tides.cities.ledger").Patch(
                 HarmonyLib.AccessTools.Method(typeof(NameGenerator),"generateName"),
                 postfix:new HarmonyLib.HarmonyMethod(typeof(TidesRuntime),"NewName"));
-            Debug.Log("[Tides] 0.37.1");
+            Debug.Log("[Tides] 0.38.0");
         }
     }
 
@@ -87,7 +87,7 @@ namespace Tides.Naval
         bool Hostile(long a,long b)
         {
             Entry k,l;
-            return a!=b&&states.TryGetValue(a,out k)&&states.TryGetValue(b,out l)&&k.K.isInWarWith(l.K);
+            return a!=b&&states.TryGetValue(a,out k)&&states.TryGetValue(b,out l)&&k.K?.data!=null&&l.K?.data!=null&&k.K.isInWarWith(l.K);
         }
         void Update()
         {
@@ -104,7 +104,7 @@ namespace Tides.Naval
                     ResetWalls();ClearPaint();HideScene();admiral.Reset();waters.Clear();ResetArchive();
                     admiral.Fire.Water=(x,y)=>{var t=Tile(x,y);return t!=null&&t.Type.ocean;};
                     states.Clear();ResetTrade();density.Clear();current.Clear();actors.Clear();fleet.Clear();harbours.Clear();marks.Clear();
-                    refreshRoutes=-1;portValues.Clear();envoyRoutes.Clear();supplyPorts.Clear();RepairTransportIds(w);ReadNames(w);
+                    refreshRoutes=-1;portValues.Clear();envoyRoutes.Clear();itineraries.Clear();jurisdiction.Clear();pressure.Clear();supplyPorts.Clear();RepairTransportIds(w);ReadNames(w);
                     lastTime=time;fault=null;
                 }
                 if(fault!=null||Math.Floor(time/Interval)<=Math.Floor(lastTime/Interval))return;
@@ -242,7 +242,7 @@ namespace Tides.Naval
             ShoreGuns();
             FireTowers();
             MotorActions();
-            FieldOrders();Shelter();
+            FieldOrders();HoldObjectives();Shelter();
             RetireMotors();
             CostSample(5);WriteStonework();
             ReportCombat();
@@ -276,7 +276,7 @@ namespace Tides.Naval
             if(e.Ports.Count>1)
                 foreach(var b in e.Ports)range=Math.Max(range,Math.Min(10,(int)Math.Sqrt(D(b.current_tile,e.Ports[0].current_tile))/8));
             var r=e.R;
-            return new Country(e.K.id,Math.Max(1,r.Tech[5]),Math.Min(4,1+r.Tech[1]/3+(e.Ports.Count>=2?1:0)+(r.Special(5)?1:0)),
+            return new Country(e.K.id,Math.Min(10,Math.Max(1,r.Tech[5])),Math.Min(4,1+r.Tech[1]/3+(e.Ports.Count>=2?1:0)+(r.Special(5)?1:0)),
                 25+r.Steps(1)*14/3+Math.Max(0,Math.Min(r.Tech[1],r.Tech[5])-8)*16+(r.Special(5)?12:0)+Math.Min(35,e.K.getPopulationPeople()/10),Math.Min(10,e.Ports.Count*2+e.K.countBoats()),
                 e.War?9:2,range);
         }

@@ -49,7 +49,7 @@ namespace Tides.Naval
             f.Assault(cell.Part,cell.Gate,states[choice.Owner].R.Impact(cell.Gate,hit));
             bool breach=f.Hp[cell.Part]==0;
             if(breach){breachCount++;e.R.BreachReward();}
-            WallImpact(f,cell,before-f.Hp[cell.Part],v.Kind!=RigKind.Ram);e.Army.Strikes++;
+            WallImpact(f,cell,before-f.Hp[cell.Part],v.Kind!=RigKind.Ram,e.K.id);e.Army.Strikes++;
             v.Status=breach?"打开缺口":"炮击城防";
             FieldNote(e,v.Name()+" · "+v.Status+" −"+(before-f.Hp[cell.Part]),site);
             if(v.Kind==RigKind.Ram){v.Status=breach?"城门突破":"冲撞";engineSalvos++;SoundAt(v.X,v.Y,Cue.Ram);}
@@ -163,7 +163,7 @@ namespace Tides.Naval
                     }
                 }
                 MotorFlash(v,p);shelled.Add(target);
-                HurtTroop(target,power,anti);
+                HurtTroop(target,power,anti,e.K.id,"车炮");
                 if(!Live(target))v.Frags++;
                 FieldNote(e,v.Name()+" · "+v.Status+(Live(target)?"":" 击倒"),p);
             }

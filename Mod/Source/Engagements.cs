@@ -6,6 +6,8 @@ namespace Tides.Naval
     // Ephemeral, per-world. Keep IDs only: Contact objects are replaced each tick.
     public sealed class Engagement
     {
+        public int Start,LostA,LostB;
+        public string Latest,NameA,NameB;
         public int Id,Sea,X,Y,AnchorX,AnchorY,Last,Shots,Hits,Sunk;
         public long War,SideA,SideB;
         public bool Shore;
@@ -61,7 +63,7 @@ namespace Tides.Naval
                 if(d<best){best=d;match=e;}
             }
             if(match==null){
-                match=new Engagement{Id=++serial,War=war,SideA=from,SideB=to,Sea=anchor.Sea,X=x,Y=y,Shore=shore};
+                match=new Engagement{Start=tick,Id=++serial,War=war,SideA=from,SideB=to,Sea=anchor.Sea,X=x,Y=y,Shore=shore};
                 Active.Add(match);
             }else if(match.Last!=tick){
                 match.X=(match.X*2+x)/3;match.Y=(match.Y*2+y)/3;

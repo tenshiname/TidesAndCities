@@ -68,7 +68,7 @@ namespace Tides.Naval
                     gunCrews.Add(crew);shelled.Add(target);
                     towerFire.Add(new[]{c.X,c.Y,tile.x,tile.y,tier});
                     SoundAt(c.X,c.Y,tier>=7?Cue.Gun:tier>=4?Cue.Bolt:Cue.Bow);
-                    HurtTroop(target,damage);
+                    HurtTroop(target,damage,false,e.K.id,"塔射");
                     shots++;towerShots++;f.ReturnFire(clock,tier);
                 }
             }

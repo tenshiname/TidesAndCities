@@ -53,20 +53,54 @@ namespace Tides.Naval {
             }
             return true;
         }
-        bool LandOrSea(Entry a,Entry b){
-            if(a.Error!=null||b.Error!=null)return false;
-            int reach=Math.Min(RoadRange(a),RoadRange(b));
+        readonly EnvoyPath envoyPath=new EnvoyPath();
+        readonly Dictionary<City,Kingdom> jurisdiction=new Dictionary<City,Kingdom>();
+        readonly Dictionary<(long,long),string> itineraries=new Dictionary<(long,long),string>();
+        Kingdom OwnerAt(WorldTile tile){
+            var city=tile?.zone_city;
+            return city!=null&&jurisdiction.TryGetValue(city,out var k)?k:null;
+        }
+        WorldTile FrontierPoint(WorldTile a,WorldTile b,Kingdom k){
+            int dx=b.x-a.x,dy=b.y-a.y,n=Math.Max(Math.Abs(dx),Math.Abs(dy));
+            var p=a;
+            for(int i=1;i<n;i++){
+                var t=Tile(Fort.Sample(a.x,dx,i,n),Fort.Sample(a.y,dy,i,n));
+                if(!Land(t)||OwnerAt(t)!=k)break;
+                p=t;
+            }
+            return p;
+        }
+        string LandOrSea(Entry a,Entry b){
+            if(a.Error!=null||b.Error!=null)return null;
+            var allyA=a.K.getAlliance();var allyB=b.K.getAlliance();
+            int Road(int x,int y){
+                var t=Tile(x,y);if(!Land(t))return -1;
+                var k=OwnerAt(t);
+                if(k==null||k==a.K||k==b.K)return 0;
+                if(k.isEnemy(a.K)||k.isEnemy(b.K))return -1;
+                var ally=k.getAlliance();
+                return ally!=null&&(ally==allyA||ally==allyB)?4:-1;
+            }
+            // Either country may dispatch an envoy. Do not require both to own the technology.
+            int reach=Math.Max(RoadRange(a),RoadRange(b));
             foreach(var c in a.K.cities){
                 var x=c.getTile();if(x==null)continue;
                 foreach(var d in b.K.cities){
-                    var y=d.getTile();
-                    if(y!=null&&D(x,y)<=reach*reach&&x.isSameIsland(y))return true;
+                    var y=d.getTile();if(y==null||!x.isSameIsland(y))continue;
+                    var p=FrontierPoint(x,y,a.K);var q=FrontierPoint(y,x,b.K);
+                    if(D(p,q)>reach*reach)continue;
+                    int len=envoyPath.Cost(p.x,p.y,q.x,q.y,reach,Road);
+                    if(len>=0)return "陆路 "+len+" 格";
                 }
             }
-            if(a.R.Tech[5]<1||b.R.Tech[5]<1||!supplyPorts.TryGetValue(b.K.id,out var list))return false;
-            int sailing=Math.Min(SailRange(a),SailRange(b));
-            foreach(var p in list)if(ReachPort(a.K.id,p.Sea,p.X,p.Y,sailing))return true;
-            return false;
+            int sailing=Math.Max(SailRange(a),SailRange(b));
+            if(sailing<=0||!supplyPorts.TryGetValue(a.K.id,out var left)||!supplyPorts.TryGetValue(b.K.id,out var right))return null;
+            foreach(var p in left)foreach(var q in right){
+                if(p.Sea!=q.Sea||!Reach.Within(p.X-q.X,p.Y-q.Y,sailing))continue;
+                int len=envoyPath.Cost(p.X,p.Y,q.X,q.Y,sailing,(x,y)=>Tile(x,y)?.Type.ocean==true?0:-1);
+                if(len>=0)return "航路 "+len+" 格";
+            }
+            return null;
         }
         void ChartRoutes(){
             foreach(var list in supplyPorts.Values)list.Clear();
@@ -78,10 +112,12 @@ namespace Tides.Naval {
             admiral.WithinReach=PortTarget;
             if(clock<refreshRoutes)return;
             refreshRoutes=clock+8;
-            envoyRoutes.Clear();
+            envoyRoutes.Clear();itineraries.Clear();jurisdiction.Clear();
+            foreach(var e in current)foreach(var town in e.K.cities)jurisdiction[town]=e.K;
             for(int i=0;i<current.Count;i++)for(int j=0;j<i;j++){
                 var a=current[i];var b=current[j];
-                if(LandOrSea(a,b))envoyRoutes.Add(Treaty(a.K.id,b.K.id));
+                var route=LandOrSea(a,b);
+                if(route!=null){var key=Treaty(a.K.id,b.K.id);envoyRoutes.Add(key);itineraries[key]=route;}
             }
         }
         static bool OutOfContact(Kingdom a,Kingdom b){
@@ -98,7 +134,10 @@ namespace Tides.Naval {
             if(OutOfContact(__0,__result))__result=null;
         }
         static void Neighbours(Kingdom __0,Kingdom __1,ref bool __result){
-            if(__result&&OutOfContact(__0,__1))__result=false;
+            var s=live;
+            if(s==null||s.refreshRoutes<0||Config.worldLoading||__0==null||__1==null||__0==__1||
+               !s.states.ContainsKey(__0.id)||!s.states.ContainsKey(__1.id))return;
+            __result=s.envoyRoutes.Contains(Treaty(__0.id,__1.id));
         }
         internal static void DiplomacyHooks(){
             var h=new Harmony("tides.cities.contact");

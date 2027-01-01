@@ -63,34 +63,24 @@ namespace Tides.Naval {
             int talent=n==0?0:Math.Min(12,skill/n/2);
             return Math.Max(-7,Math.Min(19,capacity+assets+talent-10));
         }
-        // A service kit is issued to a specific soldier, survives transfer and
-        // never overwrites a favourite or unique vanilla weapon.
-        const string KitKey="tides.issued";
         int kitCount;
-        static int Issued(Actor a){
-            if(a==null||!(a.getData() is ActorData data))return 0;
-            data.get(KitKey,out int n,0);
-            return n>=6&&n<=10?n:0;
-        }
         static string KitName(int n)=>n<6?"":n==6?"火绳枪":n==7?"后膛步枪":n==8?"连发步枪":n==9?"精确步枪":"脉冲步枪";
-        // Use the native item factory and slots. Only fill empty slots.
+        // Use the native item factory and slots. Armour and pre-gunpowder weapons fill only empty slots.
         void Outfit(Entry e){
             var r=e.R;
-            if(r.Tech[1]<2||e.Troops.Count==0||(r.Tick+r.Owner)%12!=0)return;
+            if(r.Tech[1]<2||e.Troops.Count==0||(r.Tick+r.Owner)%(r.Tech[4]>=6?4:12)!=0)return;
             int tier=Math.Min(r.Tech[1],Math.Max(2,r.Tech[3]+1));
             string material=tier>=9?"adamantine":tier>=8?"mythril":tier>=6?"steel":tier>=4?"iron":tier>=3?"bronze":"stone";
             foreach(var shop in r.Shops){
-                if(shop.Parts<4||shop.Relocating||shop.X<0)continue;
+                if(shop.Parts<2||shop.Relocating||shop.X<0)continue;
                 City city=CouncilCity(e,shop.City);if(city==null||city.isInDanger())continue;
                 var local=e.Local(shop.City);
                 for(int i=0;i<Math.Min(48,local.Count);i++){
                     var actor=local[(i+(r.Tick/12)*17)%local.Count];
                     if(!Soldier(actor,e.K)||actor.equipment==null||actor.current_tile.zone_city!=city)continue;
                     int issue=Math.Min(tier,Math.Min(shop.Tier,r.Tech[4]));
-                    if(issue>=6&&FieldDoctrine.Branch(actor.getID(),e.Army.Age)==Arm.Line&&Issued(actor)<issue&&actor.getData() is ActorData data&&
-                        (actor.getID()+r.Tick/12)%2==0&&shop.Spend(2)){
-                        data.set(KitKey,issue);kitCount++;gearMade++;return;
-                    }
+                    var branch=FieldDoctrine.Branch(actor.getID(),tier);
+                    if(issue>=6&&(branch==Arm.Line||branch==Arm.Missile)&&IssueGun(e,shop,city,actor,issue))return;
                     int slot=(int)((actor.getID()+r.Tick/12)%3);
                     string type=slot==2?"helmet":slot==1?"armor":FieldDoctrine.Branch(actor.getID(),tier)==Arm.Missile?"bow":r.Lineage.Family==3?"axe":r.Lineage.Family==2?"hammer":"spear";
                     var asset=AssetManager.items.get(type+"_"+(tier==2&&slot!=0?"leather":material));

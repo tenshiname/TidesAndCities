@@ -41,11 +41,11 @@ namespace Tides.Naval
             public float Age;
         }
         readonly List<StrikeMark> strikes=new List<StrikeMark>();
-        void WallImpact(Fort f,WallCell c,int loss,bool ranged)
+        void WallImpact(Fort f,WallCell c,int loss,bool ranged,long side)
         {
             if(loss<=0)return;
             int key=f.Route[f.First(c.Part)],hp=f.Hp[c.Part];
-            NoteWall(f,c,loss,hp==0);
+            NoteWall(f,c,loss,hp==0,side);
             var mark=new StrikeMark{X=c.X,Y=c.Y,Life=hp,Max=f.Strength(c.Part),Loss=loss,Key=key,Age=ranged?-.32f:0};
             SoundAt(c.X,c.Y,hp==0?Cue.Collapse:Cue.Stone,ranged?.32f:0);
             for(int i=0;i<strikes.Count;i++)if(strikes[i].Key==key){
